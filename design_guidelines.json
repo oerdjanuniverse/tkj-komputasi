@@ -1,0 +1,161 @@
+{
+  "project_title": "HildanDeswari.School - Pembelajaran KKA Berpikir Komputasional Kelas 10 TKJ",
+  "emotional_tone": "Presisi akademis kejuruan TKJ yang berwibawa, jernih, disiplin, dan mendalam. Nuansa panel sekolah modern khas SMK kejuruan teknologi komputer dan jaringan (Deep Slate #0F172A anchor, Royal Tech Blue #2563EB kinetic trigger, crisp card surfaces, and crystal glass elements).",
+  "theme_strategy": "Light dashboard and content canvas (#F8FAFC) paired with a high-contrast authoritative Deep Slate (#0F172A) sidebar/brand anchor, matching the exact uploaded reference zip ('Diagram dan Desain Web'). Dark mode toggle support with obsidian background #0B0F17 for night study lab sessions.",
+  "context_type": "DASHBOARDS_AND_EDUCATIONAL_APP",
+  "typography": {
+    "primary_font": "Plus Jakarta Sans, system-ui, sans-serif",
+    "code_font": "JetBrains Mono, monospace",
+    "font_imports": [
+      "@import \"@fontsource-variable/plus-jakarta-sans\";",
+      "@import \"@fontsource-variable/jetbrains-mono\";"
+    ],
+    "hierarchy": {
+      "h1": "text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 leading-tight",
+      "h2": "text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight",
+      "h3": "text-base sm:text-lg font-bold text-slate-900",
+      "body": "text-sm text-slate-600 leading-relaxed",
+      "meta_label": "text-xs font-semibold uppercase tracking-wider text-slate-400",
+      "badge": "text-xs font-bold px-2.5 py-1 rounded-full",
+      "stat_number": "text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900"
+    }
+  },
+  "colors": {
+    "palette_name": "SMK TKJ Precision Blue & Deep Slate",
+    "base": {
+      "sidebar_bg": "#0F172A",
+      "sidebar_text": "#CBD5E1",
+      "sidebar_active_bg": "#1E293B",
+      "sidebar_active_text": "#93C5FD",
+      "main_bg": "#F8FAFC",
+      "card_bg": "#FFFFFF",
+      "card_border": "#E2E8F0",
+      "text_main": "#0F172A",
+      "text_muted": "#475569",
+      "text_subtle": "#94A3B8"
+    },
+    "accents": {
+      "primary_blue": "#2563EB",
+      "primary_blue_hover": "#1D4ED8",
+      "primary_blue_light": "#EFF6FF",
+      "success_green": "#166534",
+      "success_green_bg": "#DCFCE7",
+      "warning_amber": "#92400E",
+      "warning_amber_bg": "#FEF3C7",
+      "danger_red": "#B91C1C",
+      "danger_red_bg": "#FEE2E2",
+      "role_siswa_badge_bg": "#CCFBF1",
+      "role_siswa_badge_text": "#115E59",
+      "role_admin_badge_bg": "#F3E8FF",
+      "role_admin_badge_text": "#6B21A8"
+    }
+  },
+  "layout_and_grids": {
+    "sidebar_width": "264px",
+    "container_max_width": "1440px",
+    "page_structure": "Left authoritative sidebar (264px fixed/responsive collapse) + main content workspace (padding 32px to 48px). Mobile uses responsive drawer/drawer backdrop.",
+    "bento_ratios": {
+      "student_metrics": "grid grid-cols-1 sm:grid-cols-3 gap-4",
+      "admin_metrics": "grid grid-cols-2 md:grid-cols-5 gap-4",
+      "teacher_class_cards": "grid grid-cols-1 md:grid-cols-2 gap-4",
+      "import_steps": "grid grid-cols-1 md:grid-cols-3 gap-4",
+      "materials_builder": "grid grid-cols-1 lg:grid-cols-3 gap-6"
+    }
+  },
+  "component_hierarchy": [
+    {
+      "name": "AuthLoginPage",
+      "path": "/app/frontend/src/pages/AuthLoginPage.js",
+      "description": "Exact split-screen 50/50 from Main.dc.html. Left pane: Deep Slate brand presentation 'HildanDeswari.School - KKA · Kelas X TKJ · SMK Rajasa Surabaya', pills: Materi, Latihan & feedback, Asisten AI, Pantau kelas. Right pane: Masuk ke Akun, 3 tab segmented button (Siswa, Guru, Super Admin), username/password input, sign in action, password recovery notice."
+    },
+    {
+      "name": "StudentDashboard",
+      "path": "/app/frontend/src/pages/StudentDashboard.js",
+      "description": "Siswa-Dasbor.dc.html implementation. Greeting 'Halo, [Nama Siswa]!', stats: Progres belajar (progress bar), Latihan dikerjakan (X dari 5), Nilai terbaik. Bagian materi list with 5 structured modules (Konsep BK, Dekomposisi, Pengenalan Pola, Abstraksi & Algoritma, Simulasi Problem Solving TKJ), module reader modal with interactive 5-question quiz, instant scoring, feedback, CTA to Asisten AI."
+    },
+    {
+      "name": "StudentAssistantChat",
+      "path": "/app/frontend/src/pages/StudentAssistantChat.js",
+      "description": "Siswa-Asisten.dc.html implementation. Strictly restricted AI chatbot for KKA Kelas 10 TKJ Berpikir Komputasional. Displays badge 'Dibatasi: Khusus Berpikir Komputasional Kelas 10 TKJ'. Quick prompt pills (e.g. 'Apa bedanya dekomposisi dan abstraksi?', 'Beri contoh algoritma jaringan sederhana', 'Contoh studi kasus topologi TKJ'). Persistent chat history in MongoDB per student, politely rejects any off-topic queries."
+    },
+    {
+      "name": "TeacherDashboard",
+      "path": "/app/frontend/src/pages/TeacherDashboard.js",
+      "description": "Guru-Dasbor.dc.html. Overview of classes (X TKJ 1, X TKJ 2), student counts, quiz attempt counts, average scores, reading progress bar, quick link to inspect class, recent student activities stream."
+    },
+    {
+      "name": "TeacherClassMonitor",
+      "path": "/app/frontend/src/pages/TeacherClassMonitor.js",
+      "description": "Guru-Kelas.dc.html. Class-specific table showing student progress bar, quiz attempts count, best score, status badges (Selesai, Sedang belajar, Belum mulai). Filterable by class with quick switch."
+    },
+    {
+      "name": "TeacherMaterialManager",
+      "path": "/app/frontend/src/pages/TeacherMaterialManager.js",
+      "description": "Guru-Materi.dc.html. Split view: Left column lists 5 computational thinking modules + practice question count. Right column: interactive editor for module title, content markdown/text, quiz question editor with difficulty C1-C4 Bloom taxonomy, and AI question generator assist button."
+    },
+    {
+      "name": "TeacherGradeRecap",
+      "path": "/app/frontend/src/pages/TeacherGradeRecap.js",
+      "description": "Guru-Rekap.dc.html. High-density student score matrix across Bagian 1 to Bagian 5, calculated average, class filter (X TKJ 1, X TKJ 2, Keduanya), export to Excel .xlsx simulator/download button."
+    },
+    {
+      "name": "SuperAdminDashboard",
+      "path": "/app/frontend/src/pages/SuperAdminDashboard.js",
+      "description": "SuperAdmin-Dasbor.dc.html. 5 stat metric cards (Jumlah kelas, Akun guru, Siswa X TKJ 1, Siswa X TKJ 2, Total siswa). Quick action cards (Kelola kelas, Impor siswa dari Excel, Impor guru dari Excel, Tambah satuan), class progress overview cards."
+    },
+    {
+      "name": "SuperAdminUserManager",
+      "path": "/app/frontend/src/pages/SuperAdminUserManager.js",
+      "description": "SuperAdmin-Pengguna.dc.html. Tabbed user directory (Siswa with count, Guru with count). Class filter chips (Semua, X TKJ 1, X TKJ 2). Table of users with actions: Atur ulang password modal, Hapus akun confirmation, Tambah akun satuan modal."
+    },
+    {
+      "name": "SuperAdminClassManager",
+      "path": "/app/frontend/src/pages/SuperAdminClassManager.js",
+      "description": "SuperAdmin-Kelas.dc.html. Class directory table with year (2026/2027), student count, action (Pantau, Hapus). Inline guard warning if class has active students. Right side: Tambah kelas baru form."
+    },
+    {
+      "name": "SuperAdminExcelImport",
+      "path": "/app/frontend/src/pages/SuperAdminExcelImport.js",
+      "description": "SuperAdmin-Impor.dc.html. 4-step wizard: 1. Pilih jenis akun (Siswa/Guru), 2. Unduh templat (.xlsx columns: nama, username, password_awal, kelas), 3. Unggah berkas dropzone, 4. Pratinjau dan periksa validation table (valid rows vs invalid/duplicate warnings), batch import trigger."
+    },
+    {
+      "name": "SelfPasswordChangeModal",
+      "path": "/app/frontend/src/components/SelfPasswordChangeModal.js",
+      "description": "Self-service password update for logged-in students and teachers from their respective sidebar profile footers with validation and confirmation."
+    }
+  ],
+  "ai_guardrails_backend": {
+    "engine": "Gemini 3 Flash via emergent integrations or Google API",
+    "strict_scope": "Hanya materi Berpikir Komputasional (Dekomposisi, Pengenalan Pola, Abstraksi, Algoritma) untuk siswa SMK Kelas 10 Jurusan TKJ (Teknik Komputer dan Jaringan) pada mata pelajaran KKA (Koding dan Kecerdasan Artifisial / Informatika).",
+    "refusal_behavior": "Jika pengguna menanyakan topik di luar KKA materi Berpikir Komputasional Kelas 10 TKJ (seperti tugas mapel lain, gosip, coding tingkat lanjut di luar silabus, curhat, dll.), server-side AI wajib menolak dengan sopan dalam Bahasa Indonesia dan mengarahkan kembali ke materi Berpikir Komputasional TKJ.",
+    "system_prompt_sample": "Anda adalah Asisten Pembelajaran AI KKA untuk siswa Kelas 10 Jurusan TKJ (Teknik Komputer dan Jaringan) di HildanDeswari.School (SMK Rajasa Surabaya). Tugas Anda HANYA menjawab pertanyaan seputar 4 fondasi Berpikir Komputasional (Dekomposisi, Pengenalan Pola, Abstraksi, dan Perancangan Algoritma) yang diaplikasikan dalam konteks TKJ (seperti instalasi jaringan, subnetting dasar, troubleshooting hardware/kabel LAN, konfigurasi perangkat). TOLAK SECARA SOPAN DAN TEGAS pertanyaan di luar materi ini."
+  },
+  "image_urls": [
+    {
+      "category": "auth_hero_and_lab_preview",
+      "url": "https://images.unsplash.com/photo-1719159381981-1327b22aff9b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NjZ8MHwxfHNlYXJjaHwxfHx2b2NhdGlvbmFsJTIwc2Nob29sJTIwc3R1ZGVudCUyMGNvbXB1dGVyJTIwbGFifGVufDB8fHx8MTc5NTIzODg5MXww&ixlib=rb-4.1.0&q=85",
+      "description": "Students working at computers in modern school computer lab (SMK TKJ lab context)",
+      "usage": "Login screen subtle ambient texture or school lab context modal"
+    },
+    {
+      "category": "classroom_learning",
+      "url": "https://images.unsplash.com/photo-1778489769184-45868633c527?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NjZ8MHwxfHNlYXJjaHwzfHx2b2NhdGlvbmFsJTIwc2Nob29sJTIwc3R1ZGVudCUyMGNvbXB1dGVyJTIwbGFifGVufDB8fHx8MTc5NTIzODg5MXww&ixlib=rb-4.1.0&q=85",
+      "description": "Teacher guiding vocational students in computer lab",
+      "usage": "Teacher dashboard or guidance modal illustration"
+    }
+  ],
+  "accessibility_and_testing": {
+    "data_testid_convention": "kebab-case mandatory attributes on all interactive elements: data-testid='login-tab-siswa', data-testid='input-username', data-testid='input-password', data-testid='login-submit-btn', data-testid='sidebar-nav-dasbor', data-testid='sidebar-nav-materi', data-testid='sidebar-nav-asisten', data-testid='sidebar-logout-btn', data-testid='chat-input', data-testid='chat-send-btn', data-testid='user-table-row', data-testid='rekap-export-excel-btn', data-testid='import-file-input', data-testid='change-password-btn'.",
+    "wcag_aa_contrast": "Ensure dark slate #0F172A text contrast > 7:1 against #F8FAFC and #FFFFFF. Primary blue #2563EB provides > 4.6:1 against white.",
+    "keyboard_nav": "Full tab ordering, enter to submit on chat input, escape key closes modals."
+  },
+  "instructions_to_main_agent": [
+    "Strictly replicate the visual identity from the uploaded zip 'desain_web_sumber_html/' while making it an interactive, responsive React web application.",
+    "Use Javascript (.js/.jsx) with Tailwind CSS and pre-installed dependencies (@fontsource-variable/plus-jakarta-sans, lucide-react, sonner, recharts, motion).",
+    "Seed default super admin account (username: admin_sekolah, password: password123), guru account (username: guru_kka1, password: password123), and sample students (aisyah_putri, bima_pratama, eka_wulandari with password password123) in MongoDB.",
+    "Implement server-side prompt restriction on FastAPI for the AI assistant endpoint with Gemini 3 Flash / LLM integration, rejecting any prompt not related to KKA Kelas 10 TKJ Berpikir Komputasional.",
+    "Implement self-service password update for both students and teachers, accessible from their sidebar profile footer.",
+    "Support realistic Excel (.xlsx) file download of templates, client-side parse/upload simulation or API endpoint, and Excel export for Guru Rekap Nilai.",
+    "Always provide data-testid attributes on all key interactive elements."
+  ]
+}

@@ -33,7 +33,9 @@ INDEXES: dict[str, list[IndexModel]] = {
     "quiz_attempts": [
         IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="attempt_user_created"),
         IndexModel([("created_at", DESCENDING)], name="attempt_created"),
+        IndexModel([("class_name", ASCENDING), ("material_id", ASCENDING)], name="attempt_class_material"),
     ],
+    "material_images": [IndexModel([("id", ASCENDING)], name="image_id", unique=True)],
     "activities": [IndexModel([("created_at", DESCENDING)], name="activity_created")],
     "chat_messages": [IndexModel([("user_id", ASCENDING), ("created_at", ASCENDING)], name="chat_user_created")],
 }

@@ -217,3 +217,20 @@ export interface ChatMessage {
 export interface MessageResponse {
   message: string;
 }
+export interface ImageUploadResponse {
+  id: string;
+  url: string;
+}
+
+export interface HardQuestion {
+  material_id: string;
+  material_order: number;
+  material_title: string;
+  question_id: string;
+  prompt: string;
+  correct_option: string;
+  attempts: number;
+  wrong: number;
+  wrong_rate: number;
+  common_wrong_option: string | null;
+}

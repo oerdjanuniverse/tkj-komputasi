@@ -5,7 +5,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 
@@ -15,7 +15,7 @@ from lib.auth import require_teacher
 from lib.db import db
 from models.auth import MessageResponse
 from models.content import (
-    Activity, AiDraftInput, AiDraftResponse, AiQuestionsResponse, ClassDetail, ClassStudentRow, MaterialSaveInput, Recap, RecapAttempt,
+    Activity, HardQuestion, ImageUploadResponse, ReorderInput, AiDraftInput, AiDraftResponse, AiQuestionsResponse, ClassDetail, ClassStudentRow, MaterialSaveInput, Recap, RecapAttempt,
     RecapMaterial, RecapRow, TeacherClassCard, TeacherMaterial, TeacherQuestion, TeacherQuestionInput,
 )
 
@@ -137,6 +137,10 @@ async def recap_xlsx(class_name: str = "all", _: dict = Depends(require_teacher)
     attempts.append(["Waktu (UTC)", "Siswa", "Kelas", "Bagian", "Nilai"])
     for a in data.attempts:
         attempts.append([a.created_at.strftime("%Y-%m-%d %H:%M"), a.display_name, a.class_name or "", a.material_title, a.score])
+    hard = wb.create_sheet("Soal tersulit")
+    hard.append(["Bagian", "Soal", "Jawaban benar", "Jawaban salah terbanyak", "Dijawab", "Salah", "% salah"])
+    for h in await hardest_questions(class_name, limit=50):
+        hard.append([f"Bagian {h.material_order}", h.prompt, h.correct_option, h.common_wrong_option or "-", h.attempts, h.wrong, h.wrong_rate])
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -252,3 +256,68 @@ async def ai_draft(input: AiDraftInput, _: dict = Depends(require_teacher)):
     except Exception:
         raise HTTPException(status_code=502, detail="AI belum berhasil menulis draf. Coba lagi sebentar.")
     return draft
+
+
+IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
+
+@router.post("/images", response_model=ImageUploadResponse)
+async def upload_image(file: UploadFile = File(...), user: dict = Depends(require_teacher)):
+    if file.content_type not in IMAGE_TYPES:
+        raise HTTPException(status_code=400, detail="Format gambar harus PNG, JPG, WEBP, atau GIF")
+    data = await file.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=400, detail="Ukuran gambar maksimal 2 MB")
+    image_id = uuid.uuid4().hex
+    await db.material_images.insert_one({"id": image_id, "content_type": file.content_type, "data": data, "size": len(data),
+                                         "uploaded_by": user["id"], "created_at": datetime.now(timezone.utc)})
+    return ImageUploadResponse(id=image_id, url=f"/api/learning/images/{image_id}")
+
+
+@router.put("/materials-order", response_model=list[TeacherMaterial])
+async def reorder_materials(input: ReorderInput, _: dict = Depends(require_teacher)):
+    current = await materials_active()
+    if sorted(input.ids) != sorted(m["id"] for m in current) or len(set(input.ids)) != len(input.ids):
+        raise HTTPException(status_code=409, detail="Daftar bagian sudah berubah. Muat ulang halaman lalu coba lagi.")
+    for index, material_id in enumerate(input.ids, start=1):
+        await db.materials.update_one({"id": material_id}, {"$set": {"order": index, "eyebrow": f"BAGIAN {index:02d}"}})
+    return [teacher_material(m) for m in await materials_active()]
+
+
+async def hardest_questions(class_name: str, limit: int = 10) -> list[HardQuestion]:
+    materials = {m["id"]: m for m in await materials_published()}
+    query: dict = {"results": {"$exists": True}, "material_id": {"$in": list(materials)}}
+    if class_name != "all":
+        query["class_name"] = class_name
+    stats: dict[tuple[str, str], dict] = {}
+    async for attempt in db.quiz_attempts.find(query, {"material_id": 1, "results": 1, "answers": 1}):
+        for qid, ok in attempt.get("results", {}).items():
+            entry = stats.setdefault((attempt["material_id"], qid), {"n": 0, "wrong": 0, "picks": {}})
+            entry["n"] += 1
+            if not ok:
+                entry["wrong"] += 1
+                pick = attempt.get("answers", {}).get(qid)
+                if pick is not None:
+                    entry["picks"][pick] = entry["picks"].get(pick, 0) + 1
+    rows: list[HardQuestion] = []
+    for (material_id, qid), entry in stats.items():
+        material = materials[material_id]
+        question = next((q for q in material.get("quiz_questions", []) if q["id"] == qid), None)
+        if not question or not entry["wrong"]:
+            continue
+        options = question["options"]
+        common = max(entry["picks"], key=entry["picks"].get) if entry["picks"] else None
+        rows.append(HardQuestion(
+            material_id=material_id, material_order=material["order"], material_title=material["title"], question_id=qid,
+            prompt=question["prompt"], correct_option=options[question["correct_index"]] if question["correct_index"] < len(options) else "-",
+            attempts=entry["n"], wrong=entry["wrong"], wrong_rate=round(entry["wrong"] / entry["n"] * 100),
+            common_wrong_option=options[common] if common is not None and common < len(options) else None,
+        ))
+    rows.sort(key=lambda r: (-r.wrong_rate, -r.wrong, r.material_order))
+    return rows[:limit]
+
+
+@router.get("/hardest", response_model=list[HardQuestion])
+async def hardest(class_name: str = "all", _: dict = Depends(require_teacher)):
+    return await hardest_questions(class_name)

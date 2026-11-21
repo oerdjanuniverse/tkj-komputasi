@@ -224,3 +224,24 @@ class ImportCommitResult(BaseModel):
 
 
 AdminOverview.model_rebuild()
+
+class ImageUploadResponse(BaseModel):
+    id: str
+    url: str
+
+
+class ReorderInput(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=100)
+
+
+class HardQuestion(BaseModel):
+    material_id: str
+    material_order: int
+    material_title: str
+    question_id: str
+    prompt: str
+    correct_option: str
+    attempts: int
+    wrong: int
+    wrong_rate: int
+    common_wrong_option: str | None = None

@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from lib.activity import aware, log_activity
 from lib.auth import require_user
@@ -93,6 +93,10 @@ async def submit_quiz(input: QuizSubmitInput, user: dict = Depends(require_user)
     await db.quiz_attempts.insert_one({
         "id": str(uuid.uuid4()), "user_id": user["id"], "material_id": input.material_id,
         "material_title": material["title"], "score": score, "created_at": now,
+        # per-question detail feeds the "Soal tersulit" recap
+        "class_name": user.get("class_name"),
+        "answers": {q["id"]: input.answers.get(q["id"]) for q in questions},
+        "results": {q["id"]: input.answers.get(q["id"]) == q["correct_index"] for q in questions},
     })
     await log_activity(user, f"menyelesaikan latihan Bagian {material['order']} dengan nilai {score}")
     progress.update({"completed_material_ids": completed, "quiz_scores": scores, "updated_at": now})
@@ -105,3 +109,11 @@ async def submit_quiz(input: QuizSubmitInput, user: dict = Depends(require_user)
     ]
     return QuizResult(material_id=input.material_id, score=score, correct=correct, total=len(questions), feedback=feedback,
                       progress=progress_response(progress, await active_material_ids()), review=review)
+
+
+@router.get("/images/{image_id}")
+async def get_image(image_id: str, _: dict = Depends(require_user)):
+    image = await db.material_images.find_one({"id": image_id})
+    if not image:
+        raise HTTPException(status_code=404, detail="Gambar tidak ditemukan")
+    return Response(content=image["data"], media_type=image["content_type"], headers={"Cache-Control": "private, max-age=86400"})

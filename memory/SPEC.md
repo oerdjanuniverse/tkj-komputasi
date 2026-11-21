@@ -35,6 +35,11 @@ Server hanya menerima konteks KKA Kelas 10 TKJ Berpikir Komputasional: dekomposi
 - `materials.published`: Draf tidak terlihat siswa dan tidak dihitung di progres/rekap. Bagian baru default Draf. Tombol: Simpan draf / Jadikan draf / Terbitkan.
 - "Tulis draf dengan AI" (POST /api/teacher/materials/ai-draft) mengisi ringkasan + isi dari judul (Gemini 3 Flash, dibatasi topik BK TKJ); belum tersimpan sampai guru klik simpan.
 
+## Gambar, urutan, soal tersulit
+- Gambar materi: POST /api/teacher/images (PNG/JPG/WEBP/GIF, maks 2 MB; foto >2 MB diperkecil di browser ke 1600px JPEG) disimpan di koleksi `material_images` (bytes). GET /api/learning/images/{id} butuh login. Di `content`, satu baris `[gambar:<32hex>|keterangan]` dirender sebagai gambar + caption oleh `components/MaterialContent.tsx` (dipakai pembaca siswa dan Pratinjau guru). Disisipkan di posisi kursor.
+- Urutan: PUT /api/teacher/materials-order {ids} (harus persis daftar bagian aktif, 409 bila basi) menomori ulang `order` + `eyebrow`. UI: seret-lepas HTML5 + tombol panah naik/turun.
+- Soal tersulit: `quiz_attempts` kini menyimpan `class_name`, `answers`, `results` per soal (percobaan lama tanpa data ini diabaikan). GET /api/teacher/hardest?class_name= → top 10 berdasarkan % salah, beserta jawaban salah terbanyak. Tampilan "Soal tersulit" di Rekap Nilai + lembar ke-3 di .xlsx.
+
 ## Startup seed
 server.py lifespan menjalankan `seed_data()` (insert-only): akun demo, 5 materi, kelas X TKJ 1/2. Tidak menimpa suntingan dan tidak menghidupkan kembali data yang di-soft-delete. Semua peran (termasuk Super Admin) bisa Ganti password.
 

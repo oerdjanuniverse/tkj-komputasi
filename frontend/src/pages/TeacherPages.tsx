@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronUp, GripVertical, ImagePlus, Plus, Sparkles } from "lucide-react";
+
+import MaterialContent, { imageMarker } from "@/components/MaterialContent";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
-import type { Activity, AiDraftResponse, AiQuestionsResponse, TeacherClassCard, ClassDetail, MaterialSaveInput, MessageResponse, Recap, TeacherMaterial, TeacherQuestionInput } from "@/lib/types";
+import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from "@/lib/api";
+import type { Activity, AiDraftResponse, HardQuestion, ImageUploadResponse, AiQuestionsResponse, TeacherClassCard, ClassDetail, MaterialSaveInput, MessageResponse, Recap, TeacherMaterial, TeacherQuestionInput } from "@/lib/types";
 import { Note, PageHeader, errorText } from "@/pages/AdminPages";
 
 export function useTeacherClasses(enabled = true) {
@@ -143,13 +145,38 @@ function QuestionEditor({ q, index, onChange, onRemove }: { q: TeacherQuestionIn
   );
 }
 
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+
+/** Phone photos are often > 2 MB: scale down to 1600px and re-encode as JPEG before upload. */
+async function shrinkImage(file: File): Promise<Blob> {
+  if (file.size <= MAX_IMAGE_BYTES || file.type === "image/gif") return file;
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return file;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/jpeg", 0.85));
+}
+
 export function TeacherMaterials() {
   const qc = useQueryClient();
   const { data = [], isError } = useQuery({ queryKey: ["teacher-materials"], queryFn: () => apiGet<TeacherMaterial[]>("/teacher/materials"), retry: false });
   const materials = isError ? [] : data;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [orderIds, setOrderIds] = useState<string[] | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!draft && materials.length) setDraft(toDraft(materials[0])); }, [materials, draft]);
+  const byId = new Map(materials.map((m) => [m.id, m]));
+  const ordered = (orderIds ?? materials.map((m) => m.id)).map((id) => byId.get(id)).filter((m): m is TeacherMaterial => !!m);
   const current = materials.find((m) => m.id === draft?.id);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["teacher-materials"] }); void qc.invalidateQueries({ queryKey: ["materials"] }); };
   const payload = (d: Draft): MaterialSaveInput => ({ title: d.title, summary: d.summary, content: d.content, published: d.published, quiz_questions: d.quiz_questions.map((q) => ({ ...q, options: q.options.filter((o) => o.trim()) })) });
@@ -178,7 +205,47 @@ export function TeacherMaterials() {
     if (draft.content.trim() && !window.confirm("Isi materi yang sekarang akan diganti dengan draf dari AI. Lanjutkan?")) return;
     aiDraft.mutate(draft);
   };
-  const pick = (m: TeacherMaterial) => { setDraft(toDraft(m)); setEditing(null); };
+  const reorder = useMutation({
+    mutationFn: (ids: string[]) => apiPut<TeacherMaterial[]>("/teacher/materials-order", { ids }),
+    onSuccess: (list) => { qc.setQueryData(["teacher-materials"], list); void qc.invalidateQueries({ queryKey: ["materials"] }); setOrderIds(null); toast.success("Urutan bagian disimpan"); },
+    onError: (e) => { setOrderIds(null); toast.error(errorText(e)); refresh(); },
+  });
+  const move = (ids: string[], from: number, to: number) => { const next = [...ids]; const [item] = next.splice(from, 1); next.splice(to, 0, item); return next; };
+  const commitOrder = (ids: string[]) => { if (ids.join() !== materials.map((m) => m.id).join()) reorder.mutate(ids); else setOrderIds(null); };
+  const onDragOver = (overId: string) => {
+    if (!dragId || dragId === overId) return;
+    const ids = orderIds ?? materials.map((m) => m.id);
+    setOrderIds(move(ids, ids.indexOf(dragId), ids.indexOf(overId)));
+  };
+  const nudge = (id: string, delta: number) => {
+    const ids = materials.map((m) => m.id); const from = ids.indexOf(id); const to = from + delta;
+    if (to < 0 || to >= ids.length) return;
+    const next = move(ids, from, to); setOrderIds(next); reorder.mutate(next);
+  };
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const blob = await shrinkImage(file);
+      if (blob.size > MAX_IMAGE_BYTES) throw new Error("too-big");
+      const form = new FormData();
+      form.append("file", blob, file.name);
+      return apiUpload<ImageUploadResponse>("/teacher/images", form);
+    },
+    onSuccess: (r) => {
+      const caption = window.prompt("Keterangan gambar (opsional), misalnya: Topologi star lab TKJ") ?? "";
+      const marker = imageMarker(r.id, caption);
+      setDraft((d) => {
+        if (!d) return d;
+        const el = contentRef.current;
+        const at = el && !preview ? el.selectionStart : d.content.length;
+        const before = d.content.slice(0, at); const after = d.content.slice(at);
+        const content = `${before}${before && !before.endsWith("\n") ? "\n" : ""}${marker}\n${after.startsWith("\n") ? after.slice(1) : after}`;
+        return { ...d, content };
+      });
+      toast.success("Gambar disisipkan. Klik Simpan agar tersimpan di materi.");
+    },
+    onError: (e) => toast.error(e instanceof Error && e.message === "too-big" ? "Ukuran gambar maksimal 2 MB" : errorText(e)),
+  });
+  const pick = (m: TeacherMaterial) => { setDraft(toDraft(m)); setEditing(null); setPreview(false); };
   const setQ = (i: number, q: TeacherQuestionInput) => setDraft((d) => (d ? { ...d, quiz_questions: d.quiz_questions.map((x, xi) => (xi === i ? q : x)) } : d));
   const valid = !!draft && draft.title.trim().length >= 2 && draft.quiz_questions.every((q) => q.prompt.trim().length >= 3 && q.options.filter((o) => o.trim()).length >= 2 && q.options[q.correct_index]?.trim());
 
@@ -192,14 +259,26 @@ export function TeacherMaterials() {
       </PageHeader>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <div data-testid="materials-list" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <p className="border-b border-slate-200 px-5 py-4 font-extrabold">Bagian materi</p>
-          {materials.map((m) => {
+          <div className="border-b border-slate-200 px-5 py-4"><p className="font-extrabold">Bagian materi</p><p className="text-xs text-slate-500">Seret atau pakai panah untuk mengubah urutan. Urutan langsung berlaku untuk siswa.</p></div>
+          {ordered.map((m, index) => {
             const active = m.id === draft?.id;
             return (
-              <button data-testid={`materials-item-${m.id}`} key={m.id} onClick={() => pick(m)} className={`flex w-full items-center gap-3.5 border-b border-slate-200 px-5 py-3.5 text-left transition-colors last:border-0 ${active ? "bg-blue-50" : "hover:bg-slate-50"}`}>
-                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold ${active ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"}`}>{m.order}</span>
-                <span><span className="block text-sm font-bold">{m.title}</span><span className="block text-xs text-slate-500">{m.quiz_questions.length} soal latihan{!m.published && <span data-testid={`materials-draft-badge-${m.id}`} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-800">Draf</span>}</span></span>
-              </button>
+              <div data-testid={`materials-row-${m.id}`} key={m.id} draggable={!reorder.isPending}
+                onDragStart={(e) => { setDragId(m.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", m.id); }}
+                onDragOver={(e) => { e.preventDefault(); onDragOver(m.id); }}
+                onDrop={(e) => { e.preventDefault(); if (orderIds) commitOrder(orderIds); setDragId(null); }}
+                onDragEnd={() => { if (orderIds && dragId) commitOrder(orderIds); setDragId(null); }}
+                className={`group flex items-center border-b border-slate-200 transition-colors last:border-0 ${dragId === m.id ? "opacity-50" : ""} ${active ? "bg-blue-50" : "hover:bg-slate-50"}`}>
+                <span data-testid={`materials-drag-${m.id}`} title="Seret untuk mengubah urutan" className="cursor-grab pl-3 text-slate-400 active:cursor-grabbing"><GripVertical size={16} /></span>
+                <button data-testid={`materials-item-${m.id}`} onClick={() => pick(m)} className="flex min-w-0 flex-1 items-center gap-3.5 py-3.5 pl-2 pr-2 text-left">
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold ${active ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"}`}>{index + 1}</span>
+                  <span className="min-w-0"><span className="block text-sm font-bold">{m.title}</span><span className="block text-xs text-slate-500">{m.quiz_questions.length} soal latihan{!m.published && <span data-testid={`materials-draft-badge-${m.id}`} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-800">Draf</span>}</span></span>
+                </button>
+                <span className="flex flex-col pr-3">
+                  <button data-testid={`materials-up-${m.id}`} aria-label="Naikkan" disabled={index === 0 || reorder.isPending} onClick={() => nudge(m.id, -1)} className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-30"><ChevronUp size={16} /></button>
+                  <button data-testid={`materials-down-${m.id}`} aria-label="Turunkan" disabled={index === ordered.length - 1 || reorder.isPending} onClick={() => nudge(m.id, 1)} className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-30"><ChevronDown size={16} /></button>
+                </span>
+              </div>
             );
           })}
           {draft && !draft.id && <div data-testid="materials-item-new" className="flex items-center gap-3.5 bg-blue-50 px-5 py-3.5"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-sm font-extrabold text-white">{materials.length + 1}</span><span className="text-sm font-bold">{draft.title || "Bagian baru"}</span></div>}
@@ -207,18 +286,27 @@ export function TeacherMaterials() {
         {draft ? (
           <div data-testid="material-editor" className="rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5"><h2 data-testid="material-editor-title" className="text-lg font-extrabold">{draft.id ? `Sunting Bagian ${current?.order ?? ""}` : "Bagian baru"}</h2><span data-testid="material-status-badge" className={`rounded-full px-2.5 py-1 text-xs font-bold ${current?.published ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>{current?.published ? "Terbit" : "Draf"}</span></div>
+              <div className="flex items-center gap-2.5"><h2 data-testid="material-editor-title" className="text-lg font-extrabold">{draft.id ? `Sunting Bagian ${(ordered.findIndex((m) => m.id === draft.id) + 1) || current?.order || ""}` : "Bagian baru"}</h2><span data-testid="material-status-badge" className={`rounded-full px-2.5 py-1 text-xs font-bold ${current?.published ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>{current?.published ? "Terbit" : "Draf"}</span></div>
               {draft.id && <button data-testid="material-delete-button" onClick={() => { if (window.confirm("Hapus bagian ini? Siswa tidak akan melihatnya lagi.")) remove.mutate(draft.id as string); }} className="text-sm font-bold text-red-700">Hapus bagian</button>}
             </div>
             <label className="mt-4 block text-sm font-bold">Judul bagian</label>
             <Input data-testid="material-title-input" className="mt-1.5 h-11 rounded-xl" placeholder="Contoh: Dekomposisi" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             <label className="mt-4 block text-sm font-bold">Ringkasan singkat</label>
             <Input data-testid="material-summary-input" className="mt-1.5 h-11 rounded-xl" placeholder="Satu kalimat yang tampil di bawah judul" value={draft.summary} onChange={(e) => setDraft({ ...draft, summary: e.target.value })} />
-            <div className="mt-4 flex items-center justify-between gap-3">
-              <label className="block text-sm font-bold">Isi materi</label>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <label className="block shrink-0 whitespace-nowrap text-sm font-bold">Isi materi</label>
+              <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1.5">
+              <button data-testid="material-insert-image-button" disabled={upload.isPending || aiDraft.isPending} onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 text-sm font-bold text-blue-700 disabled:opacity-50"><ImagePlus size={15} />{upload.isPending ? "Mengunggah..." : "Sisipkan gambar"}</button>
+              <input data-testid="material-image-input" ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ""; }} />
+              <button data-testid="material-preview-toggle" onClick={() => setPreview((p) => !p)} className="text-sm font-bold text-slate-700 hover:text-blue-700">{preview ? "Kembali menyunting" : "Pratinjau"}</button>
               <button data-testid="material-ai-draft-button" disabled={draft.title.trim().length < 2 || aiDraft.isPending} onClick={requestDraft} title={draft.title.trim().length < 2 ? "Isi judul bagian terlebih dahulu" : undefined} className="flex items-center gap-1.5 text-sm font-bold text-blue-700 disabled:opacity-50"><Sparkles size={15} />{aiDraft.isPending ? "AI sedang menulis..." : "Tulis draf dengan AI"}</button>
+              </span>
             </div>
-            <Textarea data-testid="material-content-input" rows={10} disabled={aiDraft.isPending} className="mt-1.5 rounded-xl" placeholder="Tulis atau tempel isi materi di sini..." value={draft.content} onChange={(e) => setDraft({ ...draft, content: e.target.value })} />
+            {preview ? (
+              <div data-testid="material-preview" className="mt-1.5 max-h-[520px] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-5 text-[15px] leading-7 text-slate-700"><MaterialContent content={draft.content} testId="material-preview-body" /></div>
+            ) : (
+            <Textarea ref={contentRef} data-testid="material-content-input" rows={10} disabled={aiDraft.isPending} className="mt-1.5 rounded-xl" placeholder="Tulis atau tempel isi materi di sini..." value={draft.content} onChange={(e) => setDraft({ ...draft, content: e.target.value })} />
+            )}
             <p className="mb-2 mt-5 text-sm font-bold">Soal latihan</p>
             <div className="space-y-2">
               {draft.quiz_questions.map((q, i) => editing === i
@@ -239,7 +327,7 @@ export function TeacherMaterials() {
           </div>
         ) : <div data-testid="material-editor-empty" className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">Pilih bagian materi di kiri, atau klik Tambah bagian.</div>}
       </div>
-      <Note>"Tulis draf dengan AI" mengisi ringkasan dan isi materi dari judul. "Buat dengan bantuan AI" menyusun 3 soal beserta penjelasannya. Hasil AI belum tersimpan: sunting dulu, lalu klik Simpan draf atau Terbitkan. Bagian berstatus Draf tidak terlihat oleh siswa.</Note>
+      <Note>"Tulis draf dengan AI" mengisi ringkasan dan isi materi dari judul. "Buat dengan bantuan AI" menyusun 3 soal beserta penjelasannya. Hasil AI belum tersimpan: sunting dulu, lalu klik Simpan draf atau Terbitkan. Bagian berstatus Draf tidak terlihat oleh siswa. Gambar (PNG/JPG/WEBP, maks 2 MB) disisipkan sebagai baris [gambar:...] di posisi kursor; klik Pratinjau untuk melihat tampilannya.</Note>
     </>
   );
 }
@@ -250,7 +338,9 @@ export function TeacherRecap({ initialClass }: { initialClass: string | null }) 
   const names = (classes.data ?? []).map((c) => c.name);
   const [klass, setKlass] = useState<string>(initialClass ?? "");
   const selected = klass || names[0] || "all";
-  const [view, setView] = useState<"best" | "attempts">("best");
+  const [view, setView] = useState<"best" | "attempts" | "hardest">("best");
+  const hardest = useQuery({ queryKey: ["teacher-hardest", selected], queryFn: () => apiGet<HardQuestion[]>(`/teacher/hardest?class_name=${encodeURIComponent(selected)}`), retry: false, enabled: !classes.isPending && view === "hardest" });
+  const hard = hardest.isError ? [] : hardest.data ?? [];
   const { data, isError } = useQuery({ queryKey: ["teacher-recap", selected], queryFn: () => apiGet<Recap>(`/teacher/recap?class_name=${encodeURIComponent(selected)}`), retry: false, enabled: !classes.isPending });
   const recap = isError || !data ? { materials: [], rows: [], attempts: [] } : data;
   const pill = (active: boolean) => `h-10 rounded-full border px-4 text-sm font-bold transition-colors ${active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"}`;
@@ -268,10 +358,30 @@ export function TeacherRecap({ initialClass }: { initialClass: string | null }) 
         <span className="ml-4 mr-1 text-sm text-slate-600">Tampilan</span>
         <button data-testid="recap-view-best" className={viewPill(view === "best")} onClick={() => setView("best")}>Semua bagian</button>
         <button data-testid="recap-view-attempts" className={viewPill(view === "attempts")} onClick={() => setView("attempts")}>Semua percobaan</button>
+        <button data-testid="recap-view-hardest" className={viewPill(view === "hardest")} onClick={() => setView("hardest")}>Soal tersulit</button>
       </div>
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
-          {view === "best" ? (
+          {view === "hardest" ? (
+            <table data-testid="recap-hardest-table" className="w-full min-w-[820px] text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-700"><tr><th className="px-5 py-3.5">#</th><th className="px-5 py-3.5">Soal</th><th className="px-5 py-3.5">Jawaban benar</th><th className="px-5 py-3.5">Salah terbanyak dipilih</th><th className="px-5 py-3.5">Salah</th></tr></thead>
+              <tbody>
+                {hard.map((h, i) => (
+                  <tr data-testid={`recap-hardest-row-${i}`} key={`${h.material_id}-${h.question_id}`} className="border-b border-slate-100 align-top last:border-0">
+                    <td className="px-5 py-3.5 font-extrabold text-slate-500">{i + 1}</td>
+                    <td className="max-w-[340px] px-5 py-3.5"><p className="text-xs font-bold text-blue-700">Bagian {h.material_order} · {h.material_title}</p><p className="mt-0.5 font-semibold leading-snug">{h.prompt}</p></td>
+                    <td className="px-5 py-3.5 text-green-800">{h.correct_option}</td>
+                    <td className="px-5 py-3.5 text-red-700">{h.common_wrong_option ?? "-"}</td>
+                    <td className="w-[190px] px-5 py-3.5">
+                      <div className="flex items-center gap-2"><div className="h-2 w-20 rounded-full bg-slate-200"><div className="h-2 rounded-full bg-red-500" style={{ width: `${h.wrong_rate}%` }} /></div><span data-testid={`recap-hardest-rate-${i}`} className="font-extrabold">{h.wrong_rate}%</span></div>
+                      <p className="mt-1 text-xs text-slate-500">{h.wrong} dari {h.attempts} jawaban</p>
+                    </td>
+                  </tr>
+                ))}
+                {!hardest.isPending && hard.length === 0 && <tr><td data-testid="recap-hardest-empty" colSpan={5} className="px-5 py-10 text-center text-slate-500">Belum ada soal yang dijawab salah. Data dihitung dari percobaan kuis sejak fitur ini aktif.</td></tr>}
+              </tbody>
+            </table>
+          ) : view === "best" ? (
             <table data-testid="recap-best-table" className="w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-700"><tr><th className="px-5 py-3.5">Siswa</th>{both && <th className="px-5 py-3.5">Kelas</th>}{recap.materials.map((m) => <th key={m.id} title={m.title} className="px-5 py-3.5">Bagian {m.order}</th>)}<th className="px-5 py-3.5">Rata-rata</th></tr></thead>
               <tbody>
@@ -301,7 +411,7 @@ export function TeacherRecap({ initialClass }: { initialClass: string | null }) 
           )}
         </div>
       </div>
-      <Note>Berkas Excel berisi dua lembar: nilai terbaik per bagian dan semua percobaan.</Note>
+      <Note>Berkas Excel berisi tiga lembar: nilai terbaik per bagian, semua percobaan, dan soal tersulit. "Soal tersulit" diurutkan dari persentase jawaban salah tertinggi, sehingga mudah dipilih untuk dibahas ulang di kelas.</Note>
     </>
   );
 }

@@ -4,8 +4,8 @@
 Web pembelajaran Bahasa Indonesia untuk KKA Kelas 10 TKJ dengan materi Berpikir Komputasional, latihan kuis, progres siswa, riwayat chat, panel guru, dan panel Super Admin.
 
 ## Roles and login
-- `student`: melihat 5 modul, membaca materi, mengerjakan kuis, melihat progres, dan memakai Asisten AI.
-- `teacher`: melihat ringkasan kelas, progres/nilai siswa, mengunduh rekap CSV, dan memakai Asisten AI.
+- `student`: Dasbor Belajar (progres, latihan dikerjakan, nilai terbaik, daftar bagian dengan status + 'Lanjutkan membaca'), Materi (pembaca + kuis), Asisten AI, Riwayat Nilai (semua percobaan).
+- `teacher`: Dasbor Guru (kartu per kelas: siswa, percobaan kuis, rata-rata nilai, progres baca; Aktivitas terbaru), Kelas X (tabel siswa), Kelola Materi (sunting/tambah/hapus bagian = soft delete, soal pilihan ganda + kunci + kategori C1-C6, 'Buat dengan bantuan AI' = Gemini menyusun 3 soal draft), Rekap Nilai (per kelas/keduanya, nilai terbaik per bagian atau semua percobaan, unduh .xlsx 2 lembar), Coba Asisten AI.
 - `superadmin`: Dasbor (statistik + kartu kelas), Kelola Pengguna (tab Siswa/Guru, filter kelas, tambah satuan, atur ulang password, hapus = soft delete + cabut sesi), Kelola Kelas (tambah; hapus ditolak 409 bila masih ada siswa), Impor dari Excel (templat .xlsx, pratinjau validasi per baris: kelas belum terdaftar / username dipakai / kolom kosong, lalu impor baris valid). Akun tidak dapat mendaftar sendiri.
 - Login menggunakan username + password melalui sesi httpOnly cookie. Semua pengguna dapat mengganti password dari profil; Super Admin dapat mengatur akun awal.
 
@@ -15,6 +15,9 @@ Web pembelajaran Bahasa Indonesia untuk KKA Kelas 10 TKJ dengan materi Berpikir 
 - `materials`: 5 modul seed Berpikir Komputasional dengan pertanyaan kuis.
 - `progress`: modul selesai, nilai per modul, nilai terbaik per siswa.
 - `chat_messages`: riwayat pesan per pengguna.
+- `quiz_attempts`: setiap percobaan kuis (user, bagian, nilai, waktu). `progress.quiz_scores` menyimpan nilai TERBAIK per bagian.
+- `activities`: feed aktivitas siswa (kuis, tandai selesai, tanya AI) untuk Dasbor Guru.
+- `materials.active`: soft delete; urutan dinomori ulang saat dihapus. seed.py hanya insert (tidak menimpa suntingan guru).
 - `classes`: nama kelas, tahun ajaran, active (soft delete). Seed: X TKJ 1, X TKJ 2 (2026/2027). Siswa hanya boleh di kelas aktif.
 
 ## Key flows
@@ -25,7 +28,10 @@ Web pembelajaran Bahasa Indonesia untuk KKA Kelas 10 TKJ dengan materi Berpikir 
 5. Super Admin membuat akun siswa/guru.
 
 ## AI boundary
-Server hanya menerima konteks KKA Kelas 10 TKJ Berpikir Komputasional: dekomposisi, pengenalan pola, abstraksi, algoritma, dan penerapan problem solving TKJ. Prompt injection dan topik lain ditolak oleh scope check + system prompt.
+Server hanya menerima konteks KKA Kelas 10 TKJ Berpikir Komputasional: dekomposisi, pengenalan pola, abstraksi, algoritma, dan penerapan problem solving TKJ. Prompt injection dan topik lain ditolak oleh scope check + system prompt. Pertanyaan lanjutan pendek (contoh/soal/jelaskan/lanjut...) diizinkan hanya jika jawaban asisten sebelumnya bukan penolakan.
+
+## Cetak kartu akun
+Setelah impor Excel (atau tambah satuan), Super Admin dapat mencetak kartu login (username + password awal) di jendela cetak. Password hanya ada di sisi klien saat itu, tidak dapat diambil ulang dari server.
 
 ## Seed facts
 5 materi tersedia: Konsep BK, Dekomposisi, Pengenalan Pola, Abstraksi, Algoritma & Simulasi TKJ. Akun demo tercantum di `memory/test_credentials.md`.

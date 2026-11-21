@@ -225,4 +225,4 @@ async def import_commit(input: ImportCommitInput, _: dict = Depends(require_supe
         })
     if docs:
         await db.users.insert_many(docs, ordered=False)
-    return ImportCommitResult(created=len(docs), skipped=len(rows) - len(docs))
+    return ImportCommitResult(created=len(docs), skipped=len(rows) - len(docs), usernames=[d["username"] for d in docs])

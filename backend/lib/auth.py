@@ -83,5 +83,11 @@ async def require_superadmin(user: dict = Depends(require_user)) -> dict:
     return user
 
 
+async def require_teacher(user: dict = Depends(require_user)) -> dict:
+    if user.get("role") not in {"teacher", "superadmin"}:
+        raise HTTPException(status_code=403, detail="Menu ini khusus Guru")
+    return user
+
+
 def new_session() -> tuple[str, datetime]:
     return secrets.token_urlsafe(32), datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)

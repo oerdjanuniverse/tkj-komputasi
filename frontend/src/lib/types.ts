@@ -13,6 +13,107 @@ export interface MaterialQuestion {
   id: string;
   prompt: string;
   options: string[];
+  level: string;
+}
+
+export interface TeacherQuestion extends MaterialQuestion {
+  correct_index: number;
+}
+
+export interface TeacherQuestionInput {
+  id?: string | null;
+  prompt: string;
+  options: string[];
+  correct_index: number;
+  level: string;
+}
+
+export interface TeacherMaterial {
+  id: string;
+  order: number;
+  title: string;
+  eyebrow: string;
+  summary: string;
+  content: string;
+  quiz_questions: TeacherQuestion[];
+}
+
+export interface MaterialSaveInput {
+  title: string;
+  summary: string;
+  content: string;
+  quiz_questions: TeacherQuestionInput[];
+}
+
+export interface AiQuestionsResponse {
+  questions: TeacherQuestionInput[];
+}
+
+export interface QuizAttempt {
+  id: string;
+  material_id: string;
+  material_title: string;
+  score: number;
+  created_at: string;
+}
+
+export interface TeacherClassCard {
+  name: string;
+  student_count: number;
+  quiz_attempts: number;
+  average_score: number | null;
+  average_progress: number;
+}
+
+export interface ClassStudentRow {
+  id: string;
+  display_name: string;
+  username: string;
+  progress_percent: number;
+  quiz_attempts: number;
+  best_score: number | null;
+  status: string;
+}
+
+export interface ClassDetail {
+  card: TeacherClassCard;
+  students: ClassStudentRow[];
+}
+
+export interface Activity {
+  id: string;
+  display_name: string;
+  class_name: string | null;
+  text: string;
+  created_at: string;
+}
+
+export interface RecapMaterial {
+  id: string;
+  order: number;
+  title: string;
+}
+
+export interface RecapRow {
+  id: string;
+  display_name: string;
+  class_name: string | null;
+  scores: Record<string, number>;
+  average: number | null;
+}
+
+export interface RecapAttempt {
+  display_name: string;
+  class_name: string | null;
+  material_title: string;
+  score: number;
+  created_at: string;
+}
+
+export interface Recap {
+  materials: RecapMaterial[];
+  rows: RecapRow[];
+  attempts: RecapAttempt[];
 }
 
 export interface Material {
@@ -41,28 +142,6 @@ export interface QuizResult {
   total: number;
   feedback: string;
   progress: Progress;
-}
-
-export interface ClassOverview {
-  class_name: string;
-  student_count: number;
-  average_score: number;
-  completed_students: number;
-}
-
-export interface StudentSummary {
-  id: string;
-  display_name: string;
-  username: string;
-  class_name: string | null;
-  progress_percent: number;
-  best_score: number;
-  status: string;
-}
-
-export interface TeacherOverview {
-  classes: ClassOverview[];
-  students: StudentSummary[];
 }
 
 export interface ClassRow {
@@ -101,6 +180,7 @@ export interface ImportPreview {
 export interface ImportCommitResult {
   created: number;
   skipped: number;
+  usernames: string[];
 }
 
 export interface AdminUser extends User {

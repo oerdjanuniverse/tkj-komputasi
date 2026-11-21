@@ -9,6 +9,107 @@ class QuizQuestion(BaseModel):
     id: str
     prompt: str
     options: list[str]
+    level: str = "C1"
+
+
+class TeacherQuestion(QuizQuestion):
+    correct_index: int
+
+
+class TeacherQuestionInput(BaseModel):
+    id: str | None = None
+    prompt: str = Field(min_length=3, max_length=500)
+    options: list[str] = Field(min_length=2, max_length=6)
+    correct_index: int = Field(ge=0, le=5)
+    level: str = Field(default="C1", pattern="^C[1-6]$")
+
+
+class TeacherMaterial(BaseModel):
+    id: str
+    order: int
+    title: str
+    eyebrow: str
+    summary: str
+    content: str
+    quiz_questions: list[TeacherQuestion]
+
+
+class MaterialSaveInput(BaseModel):
+    title: str = Field(min_length=2, max_length=120)
+    summary: str = Field(default="", max_length=300)
+    content: str = Field(default="", max_length=20000)
+    quiz_questions: list[TeacherQuestionInput] = Field(default_factory=list, max_length=30)
+
+
+class AiQuestionsResponse(BaseModel):
+    questions: list[TeacherQuestionInput]
+
+
+class QuizAttempt(BaseModel):
+    id: str
+    material_id: str
+    material_title: str
+    score: int
+    created_at: datetime
+
+
+class TeacherClassCard(BaseModel):
+    name: str
+    student_count: int
+    quiz_attempts: int
+    average_score: int | None = None
+    average_progress: int
+
+
+class ClassStudentRow(BaseModel):
+    id: str
+    display_name: str
+    username: str
+    progress_percent: int
+    quiz_attempts: int
+    best_score: int | None = None
+    status: str
+
+
+class ClassDetail(BaseModel):
+    card: TeacherClassCard
+    students: list[ClassStudentRow]
+
+
+class Activity(BaseModel):
+    id: str
+    display_name: str
+    class_name: str | None = None
+    text: str
+    created_at: datetime
+
+
+class RecapMaterial(BaseModel):
+    id: str
+    order: int
+    title: str
+
+
+class RecapRow(BaseModel):
+    id: str
+    display_name: str
+    class_name: str | None = None
+    scores: dict[str, int]
+    average: int | None = None
+
+
+class RecapAttempt(BaseModel):
+    display_name: str
+    class_name: str | None = None
+    material_title: str
+    score: int
+    created_at: datetime
+
+
+class Recap(BaseModel):
+    materials: list[RecapMaterial]
+    rows: list[RecapRow]
+    attempts: list[RecapAttempt]
 
 
 class MaterialResponse(BaseModel):
@@ -42,28 +143,6 @@ class QuizResult(BaseModel):
     total: int
     feedback: str
     progress: ProgressResponse
-
-
-class ClassOverview(BaseModel):
-    class_name: str
-    student_count: int
-    average_score: int
-    completed_students: int
-
-
-class StudentSummary(BaseModel):
-    id: str
-    display_name: str
-    username: str
-    class_name: str | None = None
-    progress_percent: int
-    best_score: int
-    status: str
-
-
-class TeacherOverview(BaseModel):
-    classes: list[ClassOverview]
-    students: list[StudentSummary]
 
 
 class AdminOverview(BaseModel):
@@ -116,6 +195,7 @@ class ImportCommitInput(BaseModel):
 class ImportCommitResult(BaseModel):
     created: int
     skipped: int
+    usernames: list[str] = []
 
 
 AdminOverview.model_rebuild()

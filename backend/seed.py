@@ -35,7 +35,7 @@ MATERIALS = [
         ],
     },
     {
-        "id": "abstraksi", "order": 4, "eyebrow": "BAGIAN 04", "title": "Abstraksi",
+        "id": "abstraksi", "order": 4, "eyebrow": "BAGIAN 04", "title": "Abstraksi dan Algoritma",
         "summary": "Memilih informasi penting dan mengabaikan detail yang belum diperlukan.",
         "content": "Abstraksi membuat model jaringan lebih mudah dipahami. Saat menjelaskan alur koneksi, kita fokus pada perangkat, jalur, dan alamat yang relevan tanpa memenuhi diagram dengan detail yang tidak berhubungan.",
         "quiz_questions": [
@@ -44,7 +44,7 @@ MATERIALS = [
         ],
     },
     {
-        "id": "algoritma", "order": 5, "eyebrow": "BAGIAN 05", "title": "Algoritma & Simulasi TKJ",
+        "id": "algoritma", "order": 5, "eyebrow": "BAGIAN 05", "title": "Simulasi Problem Solving",
         "summary": "Menyusun langkah terurut untuk memecahkan masalah jaringan secara konsisten.",
         "content": "Algoritma adalah langkah-langkah terurut yang dapat diikuti. Contoh sederhana: cek daya perangkat, cek kabel, cek indikator link, uji alamat IP, lalu uji koneksi. Algoritma yang jelas dapat didokumentasikan dan dievaluasi.",
         "quiz_questions": [
@@ -68,7 +68,7 @@ async def main() -> None:
         user = {**account, "id": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"kka-demo:{account['username']}")), "password_hash": hash_password("password123"), "active": True, "created_at": now}
         await db.users.update_one({"username": account["username"]}, {"$setOnInsert": user}, upsert=True)
     for material in MATERIALS:
-        await db.materials.update_one({"id": material["id"]}, {"$set": material}, upsert=True)
+        await db.materials.update_one({"id": material["id"]}, {"$setOnInsert": {**material, "active": True}}, upsert=True)
     for name in ["X TKJ 1", "X TKJ 2"]:
         await db.classes.update_one(
             {"name": name, "active": True},

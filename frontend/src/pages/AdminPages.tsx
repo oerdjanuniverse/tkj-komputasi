@@ -20,23 +20,48 @@ export function errorText(error: unknown) {
 
 const slug = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
-export function useClasses() {
-  return useQuery({ queryKey: ["admin-classes"], queryFn: () => apiGet<ClassRow[]>("/admin/classes"), retry: false });
+export function useClasses(enabled = true) {
+  return useQuery({ queryKey: ["admin-classes"], queryFn: () => apiGet<ClassRow[]>("/admin/classes"), retry: false, enabled });
 }
 
-function PageHeader({ title, copy, children }: { title: string; copy: string; children?: React.ReactNode }) {
+export type AccountCard = { display_name: string; username: string; password: string; class_name: string | null; role: "student" | "teacher" };
+
+const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] ?? c));
+
+export function printAccountCards(cards: AccountCard[]) {
+  const win = window.open("", "_blank", "width=900,height=700");
+  if (!win) { toast.error("Izinkan pop-up untuk mencetak kartu akun"); return; }
+  const loginUrl = `${window.location.origin}/`;
+  const items = cards.map((c) => `<div class="card"><div class="brand">HildanDeswari.School</div><div class="sub">KKA · Kelas X TKJ · Kartu Akun ${c.role === "teacher" ? "Guru" : "Siswa"}</div>
+    <div class="name">${esc(c.display_name)}</div><div class="cls">${esc(c.class_name ?? "Guru")}</div>
+    <table><tr><td>Username</td><td><b>${esc(c.username)}</b></td></tr><tr><td>Password awal</td><td><b>${esc(c.password)}</b></td></tr></table>
+    <div class="foot">Masuk di ${esc(loginUrl)} lalu segera ganti password lewat menu "Ganti password".</div></div>`).join("");
+  win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Kartu Akun</title><style>
+    *{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:16px;color:#0f172a}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+    .card{border:1.5px dashed #94a3b8;border-radius:14px;padding:14px 16px;break-inside:avoid;page-break-inside:avoid}
+    .brand{font-weight:800;font-size:15px}.sub{font-size:11px;color:#475569;margin-bottom:10px}
+    .name{font-weight:800;font-size:16px}.cls{font-size:12px;color:#1d4ed8;font-weight:700;margin-bottom:8px}
+    table{width:100%;font-size:13px;border-collapse:collapse}td{padding:4px 0;border-top:1px solid #e2e8f0}td:first-child{color:#475569;width:45%}
+    .foot{margin-top:8px;font-size:10.5px;color:#64748b}
+    @media print{body{margin:8mm}}</style></head><body><div class="grid">${items}</div>
+    <script>window.onload=function(){window.print()}<\/script></body></html>`);
+  win.document.close();
+}
+
+export function PageHeader({ title, copy, children, pill = "Super Admin", pillClass = "bg-purple-100 text-purple-800" }: { title: string; copy: string; children?: React.ReactNode; pill?: string; pillClass?: string }) {
   return (
     <header className="mb-7 flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 data-testid="page-title" className="text-3xl font-extrabold tracking-tight">{title}</h1>
         <p data-testid="page-copy" className="mt-1.5 text-sm text-slate-600">{copy}</p>
       </div>
-      {children ?? <span data-testid="role-pill" className="rounded-full bg-purple-100 px-3.5 py-1.5 text-xs font-bold text-purple-800">Super Admin</span>}
+      {children ?? <span data-testid="role-pill" className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${pillClass}`}>{pill}</span>}
     </header>
   );
 }
 
-function Note({ children }: { children: React.ReactNode }) {
+export function Note({ children }: { children: React.ReactNode }) {
   return <p data-testid="page-note" className="mt-5 text-xs text-slate-500">{children}</p>;
 }
 
@@ -185,7 +210,11 @@ export function AdminUsers({ initialClass, openAdd }: { initialClass: string | n
 
   const create = useMutation({
     mutationFn: () => apiPost<AdminUser>("/admin/users", { ...form, class_name: form.role === "student" ? form.class_name || classes[0]?.name : null }),
-    onSuccess: () => { refresh(); setAddOpen(false); setForm({ display_name: "", username: "", password: "", role: "student", class_name: "" }); toast.success("Akun berhasil dibuat"); },
+    onSuccess: (u) => {
+      const card: AccountCard = { display_name: u.display_name, username: u.username, password: form.password, class_name: u.class_name, role: form.role };
+      refresh(); setAddOpen(false); setForm({ display_name: "", username: "", password: "", role: "student", class_name: "" });
+      toast.success("Akun berhasil dibuat", { action: { label: "Cetak kartu", onClick: () => printAccountCards([card]) }, duration: 10000 });
+    },
   });
   const reset = useMutation({
     mutationFn: () => apiPost<MessageResponse>(`/admin/users/${resetUser?.id}/reset-password`, { new_password: newPass }),
@@ -278,6 +307,7 @@ export function AdminImport({ initialRole }: { initialRole: "student" | "teacher
   const [role, setRole] = useState<"student" | "teacher">(initialRole);
   const [fileName, setFileName] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [created, setCreated] = useState<AccountCard[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const columns = role === "student" ? ["nama", "username", "password_awal", "kelas"] : ["nama", "username", "password_awal"];
 
@@ -291,11 +321,13 @@ export function AdminImport({ initialRole }: { initialRole: "student" | "teacher
     onSuccess: (r) => {
       ["admin-users", "admin-overview", "admin-classes"].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
       toast.success(`${r.created} akun berhasil dibuat${r.skipped ? `, ${r.skipped} dilewati` : ""}`);
+      const made = new Set(r.usernames);
+      setCreated((preview?.rows ?? []).filter((row) => made.has(row.username)).map((row) => ({ display_name: row.display_name, username: row.username, password: row.password, class_name: row.class_name, role })));
       setPreview(null); setFileName(null);
     },
     onError: (e) => toast.error(errorText(e)),
   });
-  const pickRole = (r: "student" | "teacher") => { setRole(r); setPreview(null); setFileName(null); };
+  const pickRole = (r: "student" | "teacher") => { setRole(r); setPreview(null); setFileName(null); setCreated([]); };
   const sorted = useMemo(() => preview ? [...preview.rows].sort((a, b) => Number(a.valid) - Number(b.valid) || a.row - b.row) : [], [preview]);
   const Step = ({ n, title }: { n: number; title: string }) => <div className="mb-4 flex items-center gap-2.5"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-xs font-extrabold text-white">{n}</span><p className="font-extrabold">{title}</p></div>;
 
@@ -357,6 +389,12 @@ export function AdminImport({ initialRole }: { initialRole: "student" | "teacher
           </>
         ) : <p data-testid="import-preview-empty" className="px-5 pb-6 text-sm text-slate-500">Unggah berkas untuk melihat pratinjau dan hasil pemeriksaan tiap baris.</p>}
       </div>
+      {created.length > 0 && (
+        <div data-testid="import-cards-banner" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+          <div><p className="font-extrabold text-emerald-900">{created.length} akun baru siap dibagikan</p><p className="text-sm text-emerald-800">Cetak kartu berisi username dan password awal. Data password hanya tersedia di halaman ini, jadi cetak sebelum meninggalkan halaman.</p></div>
+          <Button data-testid="import-print-cards-button" onClick={() => printAccountCards(created)} className="h-11 rounded-xl bg-emerald-700 font-bold hover:bg-emerald-800">Cetak kartu akun</Button>
+        </div>
+      )}
     </>
   );
 }

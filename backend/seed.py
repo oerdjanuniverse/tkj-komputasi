@@ -69,6 +69,12 @@ async def main() -> None:
         await db.users.update_one({"username": account["username"]}, {"$setOnInsert": user}, upsert=True)
     for material in MATERIALS:
         await db.materials.update_one({"id": material["id"]}, {"$set": material}, upsert=True)
+    for name in ["X TKJ 1", "X TKJ 2"]:
+        await db.classes.update_one(
+            {"name": name, "active": True},
+            {"$setOnInsert": {"id": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"kka-class:{name}")), "name": name, "academic_year": "2026/2027", "active": True, "created_at": now}},
+            upsert=True,
+        )
     await ensure_indexes()
     print("Seed selesai: akun demo dan 5 materi tersedia.")
     client.close()

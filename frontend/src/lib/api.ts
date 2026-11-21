@@ -45,6 +45,15 @@ export const apiPatch = <T>(path: string, body?: JsonBody) =>
   request<T>("PATCH", path, body ?? null);
 export const apiDelete = <T>(path: string) => request<T>("DELETE", path);
 
+export const apiUpload = async <T>(path: string, form: FormData): Promise<T> => {
+  const res = await fetch(`${BASE}${path}`, { method: "POST", body: form });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => null);
+    throw new ApiError(res.status, errBody);
+  }
+  return (await res.json()) as T;
+};
+
 export const apiPostStream = async (path: string, body: JsonBody): Promise<Response> => {
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",

@@ -25,6 +25,10 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("expires_at", ASCENDING)], name="session_ttl", expireAfterSeconds=0),
     ],
     "materials": [IndexModel([("order", ASCENDING)], name="material_order")],
+    "classes": [
+        IndexModel([("id", ASCENDING)], name="class_id", unique=True),
+        IndexModel([("name", ASCENDING), ("active", ASCENDING)], name="class_name_active"),
+    ],
     "progress": [IndexModel([("user_id", ASCENDING)], name="progress_user_unique", unique=True)],
     "chat_messages": [IndexModel([("user_id", ASCENDING), ("created_at", ASCENDING)], name="chat_user_created")],
 }

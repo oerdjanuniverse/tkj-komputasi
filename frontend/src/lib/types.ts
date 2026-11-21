@@ -65,11 +65,42 @@ export interface TeacherOverview {
   students: StudentSummary[];
 }
 
+export interface ClassRow {
+  id: string;
+  name: string;
+  academic_year: string;
+  student_count: number;
+  average_progress: number;
+}
+
 export interface AdminOverview {
   total_students: number;
   total_teachers: number;
   total_classes: number;
   active_materials: number;
+  classes: ClassRow[];
+}
+
+export interface ImportRow {
+  row: number;
+  display_name: string;
+  username: string;
+  password: string;
+  class_name: string | null;
+  valid: boolean;
+  status: string;
+}
+
+export interface ImportPreview {
+  role: "student" | "teacher";
+  rows: ImportRow[];
+  valid_count: number;
+  invalid_count: number;
+}
+
+export interface ImportCommitResult {
+  created: number;
+  skipped: number;
 }
 
 export interface AdminUser extends User {

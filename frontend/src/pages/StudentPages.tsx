@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 
-import MaterialContent from "@/components/MaterialContent";
 import { Button } from "@/components/ui/button";
 import { apiGet, apiPost, apiPostStream } from "@/lib/api";
 import type { ChatMessage, Material, Progress, QuizAttempt, QuizResult, User } from "@/lib/types";
@@ -54,8 +53,6 @@ function MaterialReader({ material, onClose }: { material: Material; onClose: ()
     onError: (e) => toast.error(errorText(e)),
   });
   const total = material.quiz_questions.length;
-  const review = new Map((quiz.data?.review ?? []).map((r) => [r.question_id, r]));
-  const retry = () => { quiz.reset(); setAnswers({}); };
   return (
     <div data-testid="material-reader-modal" className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/45 p-4 sm:p-8" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="mx-auto max-w-3xl animate-rise rounded-3xl bg-white shadow-2xl">
@@ -64,43 +61,24 @@ function MaterialReader({ material, onClose }: { material: Material; onClose: ()
           <button data-testid="reader-close-button" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={19} /></button>
         </div>
         <div className="space-y-7 p-6 sm:p-8">
-          <div data-testid="reader-content" className="rounded-2xl bg-slate-50 p-5 text-[15px] leading-7 text-slate-700"><MaterialContent content={material.content} testId="reader-content-body" /></div>
+          <div data-testid="reader-content" className="whitespace-pre-wrap rounded-2xl bg-slate-50 p-5 text-[15px] leading-7 text-slate-700">{material.content || "Isi materi belum ditulis guru."}</div>
           <div className="flex justify-end"><Button data-testid="reader-mark-complete-button" variant="outline" disabled={complete.isPending} onClick={() => complete.mutate()} className="rounded-xl">Tandai selesai dibaca</Button></div>
           {total > 0 && (
             <div data-testid="reader-quiz-section">
               <h3 className="text-lg font-extrabold">Latihan soal · {total} soal</h3>
               <div className="mt-4 space-y-4">
-                {material.quiz_questions.map((q, i) => {
-                  const rv = review.get(q.id);
-                  return (
-                    <div data-testid={`quiz-question-${q.id}`} key={q.id} className={`rounded-2xl border p-4 ${rv ? (rv.is_correct ? "border-green-300" : "border-red-300") : "border-slate-200"}`}>
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="text-sm font-bold leading-6">{i + 1}. {q.prompt}</p>
-                        {rv && <span data-testid={`review-badge-${q.id}`} className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${rv.is_correct ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>{rv.is_correct ? "Benar" : "Belum tepat"}</span>}
-                      </div>
-                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                        {q.options.map((opt, oi) => {
-                          let tone = answers[q.id] === oi ? "border-blue-600 bg-blue-50 font-semibold text-blue-700" : "border-slate-200 text-slate-700 hover:border-blue-300";
-                          if (rv) tone = oi === rv.correct_index ? "border-green-500 bg-green-50 font-semibold text-green-800" : oi === rv.selected_index ? "border-red-400 bg-red-50 text-red-800 line-through" : "border-slate-200 text-slate-500";
-                          return <button type="button" data-testid={`quiz-option-${q.id}-${oi}`} key={oi} disabled={!!rv} onClick={() => setAnswers({ ...answers, [q.id]: oi })} className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors disabled:cursor-default ${tone}`}>{opt}</button>;
-                        })}
-                      </div>
-                      {rv && (
-                        <div data-testid={`review-explanation-${q.id}`} className="mt-3 rounded-xl bg-slate-50 px-3.5 py-3 text-sm leading-6 text-slate-700">
-                          {!rv.is_correct && <p className="font-semibold text-green-800">Jawaban benar: {rv.options[rv.correct_index]}</p>}
-                          <p><span className="font-bold">Penjelasan: </span>{rv.explanation || `Jawaban yang tepat adalah "${rv.options[rv.correct_index]}".`}</p>
-                        </div>
-                      )}
+                {material.quiz_questions.map((q, i) => (
+                  <div data-testid={`quiz-question-${q.id}`} key={q.id} className="rounded-2xl border border-slate-200 p-4">
+                    <p className="text-sm font-bold leading-6">{i + 1}. {q.prompt}</p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {q.options.map((opt, oi) => <button type="button" data-testid={`quiz-option-${q.id}-${oi}`} key={oi} onClick={() => setAnswers({ ...answers, [q.id]: oi })} className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${answers[q.id] === oi ? "border-blue-600 bg-blue-50 font-semibold text-blue-700" : "border-slate-200 text-slate-700 hover:border-blue-300"}`}>{opt}</button>)}
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
               {quiz.data && <div data-testid="quiz-result" className={`mt-4 rounded-2xl p-4 ${quiz.data.score >= 80 ? "bg-green-50 text-green-900" : "bg-amber-50 text-amber-900"}`}><p data-testid="quiz-result-score" className="font-extrabold">Nilai kamu: {quiz.data.score} · {quiz.data.correct}/{quiz.data.total} benar</p><p className="mt-1 text-sm">{quiz.data.feedback}</p></div>}
               <div className="mt-4 flex flex-wrap justify-end gap-3">
-                {quiz.data && <Link data-testid="reader-ask-ai-link" to="/app/chat" className="flex h-10 items-center rounded-xl border border-blue-600 px-4 text-sm font-bold text-blue-700">Tanya Asisten AI</Link>}
-                {quiz.data
-                  ? <Button data-testid="reader-retry-quiz-button" onClick={retry} className="h-10 rounded-xl bg-blue-600 font-bold">Coba lagi</Button>
-                  : <Button data-testid="reader-submit-quiz-button" disabled={quiz.isPending || Object.keys(answers).length !== total} onClick={() => quiz.mutate()} className="h-10 rounded-xl bg-blue-600 font-bold">{quiz.isPending ? "Menilai..." : "Kirim jawaban"}</Button>}
+                <Button data-testid="reader-submit-quiz-button" disabled={quiz.isPending || Object.keys(answers).length !== total} onClick={() => quiz.mutate()} className="h-10 rounded-xl bg-blue-600 font-bold">{quiz.isPending ? "Menilai..." : quiz.data ? "Kirim ulang jawaban" : "Kirim jawaban"}</Button>
               </div>
             </div>
           )}

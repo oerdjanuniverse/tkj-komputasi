@@ -84,6 +84,13 @@ export default function Login() {
             {login.isError && <p data-testid="login-error" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{errorText(login.error)}</p>}
             <Button data-testid="login-submit-button" type="submit" disabled={login.isPending} className="h-12 w-full rounded-xl bg-blue-600 text-[15px] font-bold hover:bg-blue-700 disabled:opacity-100">{login.isPending ? "Memeriksa..." : "Masuk"}</Button>
           </form>
+          {role === "superadmin" && (
+            <div data-testid="login-demo-account" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-[13px] leading-relaxed text-slate-700">
+              <p className="font-bold text-blue-800">Akun demo Super Admin</p>
+              <p>Username: <button type="button" data-testid="login-demo-fill" onClick={() => { setUsername("admin_sekolah"); setPassword("password123"); setMissing(false); }} className="font-mono font-bold text-slate-900 underline decoration-dotted">admin_sekolah</button> · Password: <span className="font-mono font-bold text-slate-900">password123</span></p>
+              <p className="mt-1 text-xs text-slate-500">Klik username untuk mengisi otomatis. Ganti password setelah masuk.</p>
+            </div>
+          )}
           <p data-testid="login-forgot-note" className="text-center text-[13px] text-[#556070]">Lupa password? Hubungi Super Admin sekolah untuk mengatur ulang.</p>
         </div>
       </section>

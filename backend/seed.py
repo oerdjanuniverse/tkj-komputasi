@@ -55,20 +55,6 @@ MATERIALS = [
 ]
 
 
-EXPLANATIONS = {
-    ("konsep-bk", "q1"): "Berpikir komputasional adalah cara menyelesaikan masalah secara runtut dan sistematis, bukan menghafal atau menebak.",
-    ("konsep-bk", "q2"): "Sebelum bertindak, teknisi perlu memahami masalahnya dulu supaya perbaikan tepat sasaran dan tidak merusak konfigurasi lain.",
-    ("dekomposisi", "q1"): "Dekomposisi berarti memecah masalah: kabel, alamat IP, dan perangkat diperiksa satu per satu sebagai bagian terpisah.",
-    ("dekomposisi", "q2"): "Dengan dipecah menjadi bagian kecil, setiap bagian lebih mudah diperiksa, diuji, dan diselesaikan.",
-    ("pengenalan-pola", "q1"): "Pengenalan pola mencari gejala yang berulang, misalnya beberapa PC gagal terhubung setelah switch yang sama mati.",
-    ("pengenalan-pola", "q2"): "Pola yang terlihat bisa saja kebetulan, jadi harus dibuktikan dengan data atau pengujian sebelum dipercaya.",
-    ("abstraksi", "q1"): "Abstraksi berarti mengambil informasi yang penting saja dan mengabaikan detail yang tidak dibutuhkan untuk masalah itu.",
-    ("abstraksi", "q2"): "Diagram yang baik menonjolkan perangkat dan jalur yang relevan supaya alur jaringan mudah dipahami.",
-    ("algoritma", "q1"): "Algoritma adalah langkah terurut yang jelas, sehingga bisa diulang dan memberi hasil yang konsisten.",
-    ("algoritma", "q2"): "Urutan logisnya dari lapisan fisik ke konfigurasi: setelah kabel aman, cek lampu link lalu pengaturan perangkat.",
-}
-
-
 async def seed_data() -> None:
     """Idempotent, insert-only seed. Safe to run on every startup: never overwrites edits or revives soft-deleted rows."""
     now = datetime.now(timezone.utc)
@@ -86,10 +72,6 @@ async def seed_data() -> None:
         await db.users.update_one({"username": account["username"]}, {"$setOnInsert": user}, upsert=True)
     for material in MATERIALS:
         await db.materials.update_one({"id": material["id"]}, {"$setOnInsert": {**material, "active": True}}, upsert=True)
-    # One-time: add review explanations to the seeded questions (flag stops it from refilling a teacher's edits).
-    async for material in db.materials.find({"explanations_seeded": {"$ne": True}}):
-        questions = [{**q, "explanation": q.get("explanation") or EXPLANATIONS.get((material["id"], q["id"]), "")} for q in material.get("quiz_questions", [])]
-        await db.materials.update_one({"id": material["id"]}, {"$set": {"quiz_questions": questions, "explanations_seeded": True}})
     for name in ["X TKJ 1", "X TKJ 2"]:
         await db.classes.update_one(
             {"name": name},

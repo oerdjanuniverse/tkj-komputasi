@@ -6,11 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from lib.activity import aware, log_activity
 from lib.auth import require_user
 from lib.db import db
-from models.content import MaterialResponse, ProgressResponse, QuizAttempt, QuizQuestion, QuizResult, QuizSubmitInput
+from models.content import MaterialResponse, ProgressResponse, QuizAttempt, QuizQuestion, QuizResult, QuizReviewItem, QuizSubmitInput
 
 
 router = APIRouter(prefix="/learning", tags=["learning"])
-ACTIVE = {"active": {"$ne": False}}
+ACTIVE = {"active": {"$ne": False}, "published": {"$ne": False}}  # students only see published sections
 
 
 def material_response(material: dict) -> MaterialResponse:
@@ -97,5 +97,11 @@ async def submit_quiz(input: QuizSubmitInput, user: dict = Depends(require_user)
     await log_activity(user, f"menyelesaikan latihan Bagian {material['order']} dengan nilai {score}")
     progress.update({"completed_material_ids": completed, "quiz_scores": scores, "updated_at": now})
     feedback = "Mantap, pemahamanmu sudah kuat." if score >= 80 else "Coba baca ulang materi lalu ulangi latihan ini."
+    review = [
+        QuizReviewItem(question_id=q["id"], prompt=q["prompt"], options=q["options"], selected_index=input.answers.get(q["id"]),
+                       correct_index=q["correct_index"], is_correct=input.answers.get(q["id"]) == q["correct_index"],
+                       explanation=q.get("explanation", ""))
+        for q in questions
+    ]
     return QuizResult(material_id=input.material_id, score=score, correct=correct, total=len(questions), feedback=feedback,
-                      progress=progress_response(progress, await active_material_ids()))
+                      progress=progress_response(progress, await active_material_ids()), review=review)

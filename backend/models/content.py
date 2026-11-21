@@ -14,6 +14,7 @@ class QuizQuestion(BaseModel):
 
 class TeacherQuestion(QuizQuestion):
     correct_index: int
+    explanation: str = ""
 
 
 class TeacherQuestionInput(BaseModel):
@@ -22,6 +23,7 @@ class TeacherQuestionInput(BaseModel):
     options: list[str] = Field(min_length=2, max_length=6)
     correct_index: int = Field(ge=0, le=5)
     level: str = Field(default="C1", pattern="^C[1-6]$")
+    explanation: str = Field(default="", max_length=600)
 
 
 class TeacherMaterial(BaseModel):
@@ -32,6 +34,7 @@ class TeacherMaterial(BaseModel):
     summary: str
     content: str
     quiz_questions: list[TeacherQuestion]
+    published: bool = True
 
 
 class MaterialSaveInput(BaseModel):
@@ -39,6 +42,17 @@ class MaterialSaveInput(BaseModel):
     summary: str = Field(default="", max_length=300)
     content: str = Field(default="", max_length=20000)
     quiz_questions: list[TeacherQuestionInput] = Field(default_factory=list, max_length=30)
+    published: bool = True
+
+
+class AiDraftInput(BaseModel):
+    title: str = Field(min_length=2, max_length=120)
+    summary: str = Field(default="", max_length=300)
+
+
+class AiDraftResponse(BaseModel):
+    summary: str
+    content: str
 
 
 class AiQuestionsResponse(BaseModel):
@@ -136,6 +150,16 @@ class QuizSubmitInput(BaseModel):
     answers: dict[str, int]
 
 
+class QuizReviewItem(BaseModel):
+    question_id: str
+    prompt: str
+    options: list[str]
+    selected_index: int | None = None
+    correct_index: int
+    is_correct: bool
+    explanation: str = ""
+
+
 class QuizResult(BaseModel):
     material_id: str
     score: int
@@ -143,6 +167,7 @@ class QuizResult(BaseModel):
     total: int
     feedback: str
     progress: ProgressResponse
+    review: list[QuizReviewItem] = []
 
 
 class AdminOverview(BaseModel):

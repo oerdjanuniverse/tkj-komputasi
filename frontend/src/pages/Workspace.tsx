@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { BarChart3, BookText, CircleUserRound, GraduationCap, LayoutDashboard, LogOut, Menu, MessageCircle, SquarePlus, Upload, Users, X } from "lucide-react";
+import { BarChart3, BookText, GraduationCap, LayoutDashboard, Menu, MessageCircle, SquarePlus, Upload, Users, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,8 +94,8 @@ function PageShell({ user, children }: { user: User; children: React.ReactNode }
         </nav>
         <div data-testid="sidebar-profile" className="mt-4 space-y-3 px-2">
           <div><p data-testid="sidebar-profile-name" className="text-sm font-bold text-white">{user.display_name}</p><p data-testid="sidebar-profile-role" className="text-xs text-slate-400">{subtitle}</p></div>
-          {user.role !== "superadmin" && <button data-testid="change-password-button" className="flex items-center gap-2 text-sm font-semibold text-slate-300 hover:text-blue-300" onClick={() => setPasswordOpen(true)}><CircleUserRound size={15} /> Ganti password</button>}
-          <button data-testid="sidebar-logout-button" className="flex items-center gap-2 text-sm font-semibold text-slate-300 hover:text-red-300" onClick={() => logout.mutate()}><LogOut size={15} /> Keluar</button>
+          <button data-testid="change-password-button" className="block text-sm font-semibold text-slate-300 hover:text-blue-300" onClick={() => setPasswordOpen(true)}>Ganti password</button>
+          <button data-testid="sidebar-logout-button" className="block text-sm font-semibold text-white hover:text-red-300" onClick={() => logout.mutate()}>Keluar</button>
         </div>
       </aside>
       <div className="min-w-0 flex-1">

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
-import type { Activity, AiQuestionsResponse, TeacherClassCard, ClassDetail, MaterialSaveInput, MessageResponse, Recap, TeacherMaterial, TeacherQuestionInput } from "@/lib/types";
+import type { Activity, AiDraftResponse, AiQuestionsResponse, TeacherClassCard, ClassDetail, MaterialSaveInput, MessageResponse, Recap, TeacherMaterial, TeacherQuestionInput } from "@/lib/types";
 import { Note, PageHeader, errorText } from "@/pages/AdminPages";
 
 export function useTeacherClasses(enabled = true) {
@@ -117,9 +117,9 @@ export function TeacherClass({ name }: { name: string }) {
 
 /* ---------------- Kelola Materi ---------------- */
 type Draft = MaterialSaveInput & { id: string | null };
-const toDraft = (m: TeacherMaterial): Draft => ({ id: m.id, title: m.title, summary: m.summary, content: m.content, quiz_questions: m.quiz_questions.map((q) => ({ id: q.id, prompt: q.prompt, options: q.options, correct_index: q.correct_index, level: q.level })) });
-const emptyDraft = (): Draft => ({ id: null, title: "", summary: "", content: "", quiz_questions: [] });
-const newQuestion = (): TeacherQuestionInput => ({ id: null, prompt: "", options: ["", "", "", ""], correct_index: 0, level: "C1" });
+const toDraft = (m: TeacherMaterial): Draft => ({ id: m.id, title: m.title, summary: m.summary, content: m.content, published: m.published, quiz_questions: m.quiz_questions.map((q) => ({ id: q.id, prompt: q.prompt, options: q.options, correct_index: q.correct_index, level: q.level, explanation: q.explanation })) });
+const emptyDraft = (): Draft => ({ id: null, title: "", summary: "", content: "", quiz_questions: [], published: false });
+const newQuestion = (): TeacherQuestionInput => ({ id: null, prompt: "", options: ["", "", "", ""], correct_index: 0, level: "C1", explanation: "" });
 
 function QuestionEditor({ q, index, onChange, onRemove }: { q: TeacherQuestionInput; index: number; onChange: (q: TeacherQuestionInput) => void; onRemove: () => void }) {
   return (
@@ -137,6 +137,7 @@ function QuestionEditor({ q, index, onChange, onRemove }: { q: TeacherQuestionIn
         </label>
         <button data-testid={`question-remove-${index}`} onClick={onRemove} className="text-sm font-bold text-red-700">Hapus soal</button>
       </div>
+      <Textarea data-testid={`question-explanation-${index}`} rows={2} placeholder="Penjelasan singkat mengapa jawabannya benar (tampil ke siswa setelah mengirim kuis)" value={q.explanation} onChange={(e) => onChange({ ...q, explanation: e.target.value })} className="bg-white" />
       <p className="text-xs text-slate-500">Pilih bulatan di samping jawaban yang benar.</p>
     </div>
   );
@@ -151,10 +152,10 @@ export function TeacherMaterials() {
   useEffect(() => { if (!draft && materials.length) setDraft(toDraft(materials[0])); }, [materials, draft]);
   const current = materials.find((m) => m.id === draft?.id);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["teacher-materials"] }); void qc.invalidateQueries({ queryKey: ["materials"] }); };
-  const payload = (d: Draft): MaterialSaveInput => ({ title: d.title, summary: d.summary, content: d.content, quiz_questions: d.quiz_questions.map((q) => ({ ...q, options: q.options.filter((o) => o.trim()) })) });
+  const payload = (d: Draft): MaterialSaveInput => ({ title: d.title, summary: d.summary, content: d.content, published: d.published, quiz_questions: d.quiz_questions.map((q) => ({ ...q, options: q.options.filter((o) => o.trim()) })) });
   const save = useMutation({
     mutationFn: (d: Draft) => (d.id ? apiPut<TeacherMaterial>(`/teacher/materials/${d.id}`, payload(d)) : apiPost<TeacherMaterial>("/teacher/materials", payload(d))),
-    onSuccess: (m) => { refresh(); setDraft(toDraft(m)); setEditing(null); toast.success("Materi disimpan dan langsung tampil di kedua kelas"); },
+    onSuccess: (m) => { refresh(); setDraft(toDraft(m)); setEditing(null); toast.success(m.published ? "Materi diterbitkan dan langsung tampil untuk siswa" : "Draf disimpan. Siswa belum dapat melihatnya."); },
     onError: (e) => toast.error(errorText(e)),
   });
   const remove = useMutation({
@@ -167,6 +168,16 @@ export function TeacherMaterials() {
     onSuccess: (r) => { setDraft((d) => (d ? { ...d, quiz_questions: [...d.quiz_questions, ...r.questions.map((q) => ({ ...q, id: null }))] } : d)); toast.success(`${r.questions.length} soal dari AI ditambahkan. Periksa lalu klik Simpan.`); },
     onError: (e) => toast.error(errorText(e)),
   });
+  const aiDraft = useMutation({
+    mutationFn: (d: Draft) => apiPost<AiDraftResponse>("/teacher/materials/ai-draft", { title: d.title, summary: d.summary }),
+    onSuccess: (r) => { setDraft((d) => (d ? { ...d, summary: r.summary || d.summary, content: r.content } : d)); toast.success("Draf dari AI siap. Sunting dulu, lalu simpan sebagai draf atau terbitkan."); },
+    onError: (e) => toast.error(errorText(e)),
+  });
+  const requestDraft = () => {
+    if (!draft) return;
+    if (draft.content.trim() && !window.confirm("Isi materi yang sekarang akan diganti dengan draf dari AI. Lanjutkan?")) return;
+    aiDraft.mutate(draft);
+  };
   const pick = (m: TeacherMaterial) => { setDraft(toDraft(m)); setEditing(null); };
   const setQ = (i: number, q: TeacherQuestionInput) => setDraft((d) => (d ? { ...d, quiz_questions: d.quiz_questions.map((x, xi) => (xi === i ? q : x)) } : d));
   const valid = !!draft && draft.title.trim().length >= 2 && draft.quiz_questions.every((q) => q.prompt.trim().length >= 3 && q.options.filter((o) => o.trim()).length >= 2 && q.options[q.correct_index]?.trim());
@@ -187,7 +198,7 @@ export function TeacherMaterials() {
             return (
               <button data-testid={`materials-item-${m.id}`} key={m.id} onClick={() => pick(m)} className={`flex w-full items-center gap-3.5 border-b border-slate-200 px-5 py-3.5 text-left transition-colors last:border-0 ${active ? "bg-blue-50" : "hover:bg-slate-50"}`}>
                 <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold ${active ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"}`}>{m.order}</span>
-                <span><span className="block text-sm font-bold">{m.title}</span><span className="block text-xs text-slate-500">{m.quiz_questions.length} soal latihan</span></span>
+                <span><span className="block text-sm font-bold">{m.title}</span><span className="block text-xs text-slate-500">{m.quiz_questions.length} soal latihan{!m.published && <span data-testid={`materials-draft-badge-${m.id}`} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-800">Draf</span>}</span></span>
               </button>
             );
           })}
@@ -196,15 +207,18 @@ export function TeacherMaterials() {
         {draft ? (
           <div data-testid="material-editor" className="rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex items-center justify-between">
-              <h2 data-testid="material-editor-title" className="text-lg font-extrabold">{draft.id ? `Sunting Bagian ${current?.order ?? ""}` : "Bagian baru"}</h2>
+              <div className="flex items-center gap-2.5"><h2 data-testid="material-editor-title" className="text-lg font-extrabold">{draft.id ? `Sunting Bagian ${current?.order ?? ""}` : "Bagian baru"}</h2><span data-testid="material-status-badge" className={`rounded-full px-2.5 py-1 text-xs font-bold ${current?.published ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>{current?.published ? "Terbit" : "Draf"}</span></div>
               {draft.id && <button data-testid="material-delete-button" onClick={() => { if (window.confirm("Hapus bagian ini? Siswa tidak akan melihatnya lagi.")) remove.mutate(draft.id as string); }} className="text-sm font-bold text-red-700">Hapus bagian</button>}
             </div>
             <label className="mt-4 block text-sm font-bold">Judul bagian</label>
             <Input data-testid="material-title-input" className="mt-1.5 h-11 rounded-xl" placeholder="Contoh: Dekomposisi" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             <label className="mt-4 block text-sm font-bold">Ringkasan singkat</label>
             <Input data-testid="material-summary-input" className="mt-1.5 h-11 rounded-xl" placeholder="Satu kalimat yang tampil di bawah judul" value={draft.summary} onChange={(e) => setDraft({ ...draft, summary: e.target.value })} />
-            <label className="mt-4 block text-sm font-bold">Isi materi</label>
-            <Textarea data-testid="material-content-input" rows={8} className="mt-1.5 rounded-xl" placeholder="Tulis atau tempel isi materi di sini..." value={draft.content} onChange={(e) => setDraft({ ...draft, content: e.target.value })} />
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <label className="block text-sm font-bold">Isi materi</label>
+              <button data-testid="material-ai-draft-button" disabled={draft.title.trim().length < 2 || aiDraft.isPending} onClick={requestDraft} title={draft.title.trim().length < 2 ? "Isi judul bagian terlebih dahulu" : undefined} className="flex items-center gap-1.5 text-sm font-bold text-blue-700 disabled:opacity-50"><Sparkles size={15} />{aiDraft.isPending ? "AI sedang menulis..." : "Tulis draf dengan AI"}</button>
+            </div>
+            <Textarea data-testid="material-content-input" rows={10} disabled={aiDraft.isPending} className="mt-1.5 rounded-xl" placeholder="Tulis atau tempel isi materi di sini..." value={draft.content} onChange={(e) => setDraft({ ...draft, content: e.target.value })} />
             <p className="mb-2 mt-5 text-sm font-bold">Soal latihan</p>
             <div className="space-y-2">
               {draft.quiz_questions.map((q, i) => editing === i
@@ -219,12 +233,13 @@ export function TeacherMaterials() {
             </div>
             <div className="mt-6 flex justify-end gap-2">
               <Button data-testid="material-cancel-button" variant="outline" onClick={() => { setEditing(null); setDraft(current ? toDraft(current) : materials[0] ? toDraft(materials[0]) : null); }} className="h-11 rounded-xl">Batal</Button>
-              <Button data-testid="material-save-button" disabled={!valid || save.isPending} onClick={() => save.mutate(draft)} className="h-11 rounded-xl bg-blue-600 px-5 font-bold">{save.isPending ? "Menyimpan..." : "Simpan"}</Button>
+              <Button data-testid="material-save-draft-button" variant="outline" disabled={!valid || save.isPending} onClick={() => save.mutate({ ...draft, published: false })} className="h-11 rounded-xl">{current?.published ? "Jadikan draf" : "Simpan draf"}</Button>
+              <Button data-testid="material-save-button" disabled={!valid || save.isPending} onClick={() => save.mutate({ ...draft, published: true })} className="h-11 rounded-xl bg-blue-600 px-5 font-bold">{save.isPending ? "Menyimpan..." : current?.published ? "Simpan" : "Terbitkan"}</Button>
             </div>
           </div>
         ) : <div data-testid="material-editor-empty" className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">Pilih bagian materi di kiri, atau klik Tambah bagian.</div>}
       </div>
-      <Note>"Buat dengan bantuan AI" menyusun 3 soal pilihan ganda dari judul dan isi bagian yang sedang disunting. Periksa dulu soalnya, lalu klik Simpan.</Note>
+      <Note>"Tulis draf dengan AI" mengisi ringkasan dan isi materi dari judul. "Buat dengan bantuan AI" menyusun 3 soal beserta penjelasannya. Hasil AI belum tersimpan: sunting dulu, lalu klik Simpan draf atau Terbitkan. Bagian berstatus Draf tidak terlihat oleh siswa.</Note>
     </>
   );
 }

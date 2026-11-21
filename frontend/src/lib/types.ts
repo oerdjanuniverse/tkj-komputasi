@@ -18,6 +18,7 @@ export interface MaterialQuestion {
 
 export interface TeacherQuestion extends MaterialQuestion {
   correct_index: number;
+  explanation: string;
 }
 
 export interface TeacherQuestionInput {
@@ -26,6 +27,7 @@ export interface TeacherQuestionInput {
   options: string[];
   correct_index: number;
   level: string;
+  explanation: string;
 }
 
 export interface TeacherMaterial {
@@ -36,6 +38,7 @@ export interface TeacherMaterial {
   summary: string;
   content: string;
   quiz_questions: TeacherQuestion[];
+  published: boolean;
 }
 
 export interface MaterialSaveInput {
@@ -43,6 +46,12 @@ export interface MaterialSaveInput {
   summary: string;
   content: string;
   quiz_questions: TeacherQuestionInput[];
+  published: boolean;
+}
+
+export interface AiDraftResponse {
+  summary: string;
+  content: string;
 }
 
 export interface AiQuestionsResponse {
@@ -135,6 +144,16 @@ export interface Progress {
   updated_at: string | null;
 }
 
+export interface QuizReviewItem {
+  question_id: string;
+  prompt: string;
+  options: string[];
+  selected_index: number | null;
+  correct_index: number;
+  is_correct: boolean;
+  explanation: string;
+}
+
 export interface QuizResult {
   material_id: string;
   score: number;
@@ -142,6 +161,7 @@ export interface QuizResult {
   total: number;
   feedback: string;
   progress: Progress;
+  review: QuizReviewItem[];
 }
 
 export interface ClassRow {

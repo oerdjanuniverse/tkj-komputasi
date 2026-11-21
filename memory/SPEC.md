@@ -30,6 +30,17 @@ Web pembelajaran Bahasa Indonesia untuk KKA Kelas 10 TKJ dengan materi Berpikir 
 ## AI boundary
 Server hanya menerima konteks KKA Kelas 10 TKJ Berpikir Komputasional: dekomposisi, pengenalan pola, abstraksi, algoritma, dan penerapan problem solving TKJ. Prompt injection dan topik lain ditolak oleh scope check + system prompt. Pertanyaan lanjutan pendek (contoh/soal/jelaskan/lanjut...) diizinkan hanya jika jawaban asisten sebelumnya bukan penolakan.
 
+## Ulasan jawaban & draf materi
+- Setelah kirim kuis, `QuizResult.review` berisi per soal: pilihan siswa, kunci, benar/salah, penjelasan. Opsi terkunci; tombol "Coba lagi" mereset. Penjelasan (`explanation`) disunting guru per soal; soal bawaan sudah diisi (flag `explanations_seeded`).
+- `materials.published`: Draf tidak terlihat siswa dan tidak dihitung di progres/rekap. Bagian baru default Draf. Tombol: Simpan draf / Jadikan draf / Terbitkan.
+- "Tulis draf dengan AI" (POST /api/teacher/materials/ai-draft) mengisi ringkasan + isi dari judul (Gemini 3 Flash, dibatasi topik BK TKJ); belum tersimpan sampai guru klik simpan.
+
+## Startup seed
+server.py lifespan menjalankan `seed_data()` (insert-only): akun demo, 5 materi, kelas X TKJ 1/2. Tidak menimpa suntingan dan tidak menghidupkan kembali data yang di-soft-delete. Semua peran (termasuk Super Admin) bisa Ganti password.
+
+## Visual
+Font Inter; palet blue/slate dikunci ke hex desain (#2563eb, #0f172a, dst.) di index.css.
+
 ## Cetak kartu akun
 Setelah impor Excel (atau tambah satuan), Super Admin dapat mencetak kartu login (username + password awal) di jendela cetak. Password hanya ada di sisi klien saat itu, tidak dapat diambil ulang dari server.
 

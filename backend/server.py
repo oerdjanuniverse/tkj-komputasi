@@ -15,12 +15,17 @@ load_dotenv(ROOT_DIR / '.env')
 
 # MongoDB connection
 from lib.db import client, db, ensure_indexes
+from seed import seed_data
 
 
 # Startup runs before the yield, shutdown after it. Add your own setup/teardown here.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+    try:
+        await seed_data()  # insert-only: guarantees a fresh (production) database has the Super Admin, classes and materials
+    except Exception:
+        logging.getLogger(__name__).exception("Seed gagal dijalankan")
     yield
     app.state.index_task.cancel()  # stop a build still running before its client closes
     with suppress(asyncio.CancelledError):

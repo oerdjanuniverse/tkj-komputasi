@@ -30,6 +30,7 @@ export default function Login() {
   const [role, setRole] = useState<Role>("student");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [missing, setMissing] = useState(false);
   const selected = roles.find((r) => r.id === role) ?? roles[0];
   const login = useMutation({
     mutationFn: () => apiPost<User>("/auth/login", { username, password, role }),
@@ -49,7 +50,7 @@ export default function Login() {
           <p data-testid="login-brand-subtitle" className="text-sm text-slate-300">KKA · Kelas X TKJ · SMK Rajasa Surabaya</p>
         </div>
         <div className="max-w-[520px] animate-rise">
-          <p data-testid="login-hero-eyebrow" className="text-sm font-semibold tracking-wide text-blue-300">AI LEARNING ASSISTANT</p>
+          <p data-testid="login-hero-eyebrow" className="text-sm font-semibold tracking-[0.04em] text-blue-300">AI LEARNING ASSISTANT</p>
           <h1 data-testid="login-hero-title" className="mt-6 text-4xl font-extrabold leading-[1.15] sm:text-[44px]">Belajar Berpikir Komputasional, ditemani asisten AI.</h1>
           <p data-testid="login-hero-description" className="mt-6 text-base leading-relaxed text-slate-300">Materi, latihan soal dengan feedback, pengayaan, dan tanya jawab dengan chatbot dalam satu website.</p>
           <div data-testid="login-feature-list" className="mt-6 flex flex-wrap gap-2">
@@ -70,19 +71,20 @@ export default function Login() {
                 className={`h-[46px] rounded-xl border text-sm font-semibold transition-colors ${role === r.id ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>{r.label}</button>
             ))}
           </div>
-          <form data-testid="login-form" className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); login.mutate(); }}>
+          <form data-testid="login-form" className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); if (!username.trim() || !password) { setMissing(true); return; } setMissing(false); login.mutate(); }}>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="username" className="text-sm font-semibold">Username</label>
-              <Input data-testid="login-username-input" id="username" autoComplete="username" placeholder="contoh: aisyah_putri" value={username} onChange={(e) => setUsername(e.target.value)} className="h-[46px] rounded-xl border-slate-300 px-3.5" />
+              <Input data-testid="login-username-input" id="username" autoComplete="username" placeholder="contoh: aisyah_putri" value={username} onChange={(e) => setUsername(e.target.value)} className="h-[46px] rounded-xl border-slate-300 bg-white px-3.5 text-sm shadow-none md:text-sm" />
             </div>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="password" className="text-sm font-semibold">Password</label>
-              <Input data-testid="login-password-input" id="password" type="password" autoComplete="current-password" placeholder="Masukkan password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-[46px] rounded-xl border-slate-300 px-3.5" />
+              <Input data-testid="login-password-input" id="password" type="password" autoComplete="current-password" placeholder="Masukkan password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-[46px] rounded-xl border-slate-300 bg-white px-3.5 text-sm shadow-none md:text-sm" />
             </div>
+            {missing && <p data-testid="login-missing" className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">Isi username dan password terlebih dahulu.</p>}
             {login.isError && <p data-testid="login-error" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{errorText(login.error)}</p>}
-            <Button data-testid="login-submit-button" type="submit" disabled={login.isPending || !username || !password} className="h-12 w-full rounded-xl bg-blue-600 text-[15px] font-bold hover:bg-blue-700">{login.isPending ? "Memeriksa..." : "Masuk"}</Button>
+            <Button data-testid="login-submit-button" type="submit" disabled={login.isPending} className="h-12 w-full rounded-xl bg-blue-600 text-[15px] font-bold hover:bg-blue-700 disabled:opacity-100">{login.isPending ? "Memeriksa..." : "Masuk"}</Button>
           </form>
-          <p data-testid="login-forgot-note" className="text-center text-[13px] text-slate-600">Lupa password? Hubungi Super Admin sekolah untuk mengatur ulang.</p>
+          <p data-testid="login-forgot-note" className="text-center text-[13px] text-[#556070]">Lupa password? Hubungi Super Admin sekolah untuk mengatur ulang.</p>
         </div>
       </section>
     </main>

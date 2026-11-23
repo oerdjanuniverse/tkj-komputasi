@@ -99,6 +99,7 @@ class RecapRow(BaseModel):
 
 
 class RecapAttempt(BaseModel):
+    id: str
     display_name: str
     class_name: str | None = None
     material_title: str

@@ -130,28 +130,39 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+function adminPage(path: string, params: URLSearchParams, search: string) {
+  if (path.startsWith("/app/users")) return <AdminUsers key={search} initialClass={params.get("class")} openAdd={params.get("add") === "1"} />;
+  if (path.startsWith("/app/classes")) return <AdminClasses />;
+  if (path.startsWith("/app/import")) return <AdminImport key={search} initialRole={params.get("role") === "teacher" ? "teacher" : "student"} />;
+  return <AdminDashboard />;
+}
+
+function teacherPage(path: string, params: URLSearchParams, search: string) {
+  if (path.startsWith("/app/class")) return <TeacherClass key={search} name={params.get("name") ?? ""} />;
+  if (path.startsWith("/app/materials")) return <TeacherMaterials />;
+  if (path.startsWith("/app/recap")) return <TeacherRecap key={search} initialClass={params.get("class")} />;
+  if (path.startsWith("/app/chat")) return <StudentChat />;
+  return <TeacherHome />;
+}
+
+function studentPage(path: string, user: User) {
+  if (path.startsWith("/app/materials")) return <StudentMaterials />;
+  if (path.startsWith("/app/chat")) return <StudentChat />;
+  if (path.startsWith("/app/history")) return <StudentHistory />;
+  return <StudentHome user={user} />;
+}
+
 export default function Workspace() {
-  const meQuery = useMe(); const location = useLocation();
+  const meQuery = useMe();
+  const location = useLocation();
   if (meQuery.isPending) return <div data-testid="workspace-loading" className="flex min-h-svh items-center justify-center bg-[#f8fafc] text-sm font-semibold text-slate-500">Menyiapkan ruang belajar...</div>;
   if (meQuery.isError || !meQuery.data) return <Navigate to="/" replace />;
-  const user = meQuery.data; const path = location.pathname; const params = new URLSearchParams(location.search);
-  let content: React.ReactNode;
-  if (user.role === "superadmin") {
-    if (path.startsWith("/app/users")) content = <AdminUsers key={location.search} initialClass={params.get("class")} openAdd={params.get("add") === "1"} />;
-    else if (path.startsWith("/app/classes")) content = <AdminClasses />;
-    else if (path.startsWith("/app/import")) content = <AdminImport key={location.search} initialRole={params.get("role") === "teacher" ? "teacher" : "student"} />;
-    else content = <AdminDashboard />;
-  } else if (user.role === "teacher") {
-    if (path.startsWith("/app/class")) content = <TeacherClass key={location.search} name={params.get("name") ?? ""} />;
-    else if (path.startsWith("/app/materials")) content = <TeacherMaterials />;
-    else if (path.startsWith("/app/recap")) content = <TeacherRecap key={location.search} initialClass={params.get("class")} />;
-    else if (path.startsWith("/app/chat")) content = <StudentChat />;
-    else content = <TeacherHome />;
-  } else {
-    if (path.startsWith("/app/materials")) content = <StudentMaterials />;
-    else if (path.startsWith("/app/chat")) content = <StudentChat />;
-    else if (path.startsWith("/app/history")) content = <StudentHistory />;
-    else content = <StudentHome user={user} />;
-  }
-  return <PageShell user={user}>{content}</PageShell>;
+  const user = meQuery.data;
+  const params = new URLSearchParams(location.search);
+  const pages: Record<User["role"], () => React.ReactNode> = {
+    superadmin: () => adminPage(location.pathname, params, location.search),
+    teacher: () => teacherPage(location.pathname, params, location.search),
+    student: () => studentPage(location.pathname, user),
+  };
+  return <PageShell user={user}>{pages[user.role]()}</PageShell>;
 }

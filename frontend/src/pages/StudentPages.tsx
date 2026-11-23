@@ -9,6 +9,53 @@ import { apiGet, apiPost, apiPostStream } from "@/lib/api";
 import type { ChatMessage, Material, Progress, QuizAttempt, QuizResult, User } from "@/lib/types";
 import { Note, PageHeader, errorText } from "@/pages/AdminPages";
 
+function tileTone(done: boolean, isNext: boolean) {
+  if (done) return "bg-green-100 text-green-800";
+  if (isNext) return "bg-blue-100 text-blue-800";
+  return "bg-slate-200 text-slate-700";
+}
+
+function MaterialAction({ material, done, isNext, score, started, onOpen }: { material: Material; done: boolean; isNext: boolean; score: number | undefined; started: boolean; onOpen: (m: Material) => void }) {
+  if (done) {
+    const label = score !== undefined ? `Selesai · nilai ${score}` : "Selesai dibaca";
+    return <span data-testid={`material-status-${material.id}`} className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">{label}</span>;
+  }
+  if (isNext) {
+    return <Button data-testid={`material-open-${material.id}`} onClick={(e) => { e.stopPropagation(); onOpen(material); }} className="h-10 rounded-[10px] bg-blue-600 px-4 text-[13px] font-bold">{started ? "Lanjutkan membaca" : "Mulai membaca"}</Button>;
+  }
+  return <span data-testid={`material-status-${material.id}`} className="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700">Belum mulai</span>;
+}
+
+function submitLabel(pending: boolean, submitted: boolean) {
+  if (pending) return "Menilai...";
+  return submitted ? "Kirim ulang jawaban" : "Kirim jawaban";
+}
+
+/** Reads the backend's SSE stream ("data: {...}" events) and hands each text chunk to onText. */
+async function readSse(res: Response, onText: (text: string) => void) {
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error("stream unavailable");
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? "";
+    for (const ev of events) {
+      const line = ev.split("\n").find((l) => l.startsWith("data: "));
+      const payload = line ? (JSON.parse(line.slice(6)) as { content?: string }) : null;
+      if (payload?.content) onText(payload.content);
+    }
+  }
+}
+
+function Bubble({ message }: { message: ChatMessage }) {
+  if (!message.content) return <span className="animate-pulse text-slate-500">Asisten sedang menulis...</span>;
+  return message.role === "assistant" ? <RichText text={message.content} /> : <>{message.content}</>;
+}
+
 const EMPTY_PROGRESS: Progress = { completed_material_ids: [], quiz_scores: {}, best_score: 0, completed_count: 0, total_materials: 0, updated_at: null };
 const STUDENT_PILL = "bg-teal-100 text-teal-800";
 
@@ -24,7 +71,7 @@ function MaterialList({ materials, progress, onOpen, showSummary = false }: { ma
     <div data-testid="material-list" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
       {materials.map((m) => {
         const done = progress.completed_material_ids.includes(m.id); const score = progress.quiz_scores[m.id]; const isNext = m.id === nextId;
-        const tile = done ? "bg-green-100 text-green-800" : isNext ? "bg-blue-100 text-blue-800" : "bg-slate-200 text-slate-700";
+        const tile = tileTone(done, isNext);
         return (
           <div data-testid={`material-row-${m.id}`} key={m.id} onClick={() => onOpen(m)} className="flex cursor-pointer flex-wrap items-center gap-3.5 border-b border-slate-200 px-5 py-4 transition-colors last:border-0 hover:bg-slate-50 sm:px-6">
             <span data-testid={`material-number-${m.id}`} className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] font-extrabold ${tile}`}>{m.order}</span>
@@ -32,9 +79,7 @@ function MaterialList({ materials, progress, onOpen, showSummary = false }: { ma
               <p data-testid={`material-title-${m.id}`} className="text-[15px] font-bold">{m.title}</p>
               {showSummary && <p className="mt-0.5 text-sm text-slate-600">{m.summary}</p>}
             </div>
-            {done ? <span data-testid={`material-status-${m.id}`} className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">{score !== undefined ? `Selesai · nilai ${score}` : "Selesai dibaca"}</span>
-              : isNext ? <Button data-testid={`material-open-${m.id}`} onClick={(e) => { e.stopPropagation(); onOpen(m); }} className="h-10 rounded-[10px] bg-blue-600 px-4 text-[13px] font-bold">{progress.completed_count ? "Lanjutkan membaca" : "Mulai membaca"}</Button>
-              : <span data-testid={`material-status-${m.id}`} className="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700">Belum mulai</span>}
+            <MaterialAction material={m} done={done} isNext={isNext} score={score} started={progress.completed_count > 0} onOpen={onOpen} />
           </div>
         );
       })}
@@ -71,14 +116,14 @@ function MaterialReader({ material, onClose }: { material: Material; onClose: ()
                   <div data-testid={`quiz-question-${q.id}`} key={q.id} className="rounded-2xl border border-slate-200 p-4">
                     <p className="text-sm font-bold leading-6">{i + 1}. {q.prompt}</p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      {q.options.map((opt, oi) => <button type="button" data-testid={`quiz-option-${q.id}-${oi}`} key={oi} onClick={() => setAnswers({ ...answers, [q.id]: oi })} className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${answers[q.id] === oi ? "border-blue-600 bg-blue-50 font-semibold text-blue-700" : "border-slate-200 text-slate-700 hover:border-blue-300"}`}>{opt}</button>)}
+                      {q.options.map((opt, oi) => <button type="button" data-testid={`quiz-option-${q.id}-${oi}`} key={`${q.id}-${oi}`} onClick={() => setAnswers({ ...answers, [q.id]: oi })} className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${answers[q.id] === oi ? "border-blue-600 bg-blue-50 font-semibold text-blue-700" : "border-slate-200 text-slate-700 hover:border-blue-300"}`}>{opt}</button>)}
                     </div>
                   </div>
                 ))}
               </div>
               {quiz.data && <div data-testid="quiz-result" className={`mt-4 rounded-2xl p-4 ${quiz.data.score >= 80 ? "bg-green-50 text-green-900" : "bg-amber-50 text-amber-900"}`}><p data-testid="quiz-result-score" className="font-extrabold">Nilai kamu: {quiz.data.score} · {quiz.data.correct}/{quiz.data.total} benar</p><p className="mt-1 text-sm">{quiz.data.feedback}</p></div>}
               <div className="mt-4 flex flex-wrap justify-end gap-3">
-                <Button data-testid="reader-submit-quiz-button" disabled={quiz.isPending || Object.keys(answers).length !== total} onClick={() => quiz.mutate()} className="h-10 rounded-xl bg-blue-600 font-bold">{quiz.isPending ? "Menilai..." : quiz.data ? "Kirim ulang jawaban" : "Kirim jawaban"}</Button>
+                <Button data-testid="reader-submit-quiz-button" disabled={quiz.isPending || Object.keys(answers).length !== total} onClick={() => quiz.mutate()} className="h-10 rounded-xl bg-blue-600 font-bold">{submitLabel(quiz.isPending, !!quiz.data)}</Button>
               </div>
             </div>
           )}
@@ -154,7 +199,7 @@ export function StudentHistory() {
 
 function RichText({ text }: { text: string }) {
   const clean = text.replace(/^#{1,6}\s*/gm, "").replace(/^\s*\*\s+/gm, "• ").replace(/^\s*-\s+/gm, "• ");
-  return <>{clean.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith("**") && part.endsWith("**") && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : <span key={i}>{part.replace(/\*/g, "")}</span>))}</>;
+  return <>{clean.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith("**") && part.endsWith("**") && part.length > 4 ? <strong key={`${i}-${part}`}>{part.slice(2, -2)}</strong> : <span key={`${i}-${part}`}>{part.replace(/\*/g, "")}</span>))}</>;
 }
 
 export function StudentChat() {
@@ -177,21 +222,7 @@ export function StudentChat() {
     const append = (text: string) => setMessages((cur) => cur.map((m) => (m.id === assistantId ? { ...m, content: m.content + text } : m)));
     try {
       const res = await apiPostStream("/chat/message", { message: content });
-      const reader = res.body?.getReader();
-      if (!reader) throw new Error("stream unavailable");
-      const decoder = new TextDecoder(); let buffer = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n"); buffer = events.pop() ?? "";
-        for (const ev of events) {
-          const line = ev.split("\n").find((l) => l.startsWith("data: "));
-          if (!line) continue;
-          const payload = JSON.parse(line.slice(6)) as { content?: string };
-          if (payload.content) append(payload.content);
-        }
-      }
+      await readSse(res, append);
       void qc.invalidateQueries({ queryKey: ["chat-history"] });
     } catch (error) {
       append(errorText(error));
@@ -209,7 +240,7 @@ export function StudentChat() {
           {messages.length === 0 && <div data-testid="chat-empty-state" className="flex h-full min-h-[300px] flex-col items-center justify-center text-center text-sm text-slate-500"><p className="text-base font-extrabold text-slate-800">Belum ada percakapan</p><p className="mt-1 max-w-sm">Mulai dengan salah satu pertanyaan di bawah, atau tulis pertanyaanmu sendiri tentang Berpikir Komputasional.</p></div>}
           {messages.map((m) => (
             <div data-testid={`chat-message-${m.role}`} key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 ${m.role === "user" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-800"}`}>{m.content ? (m.role === "assistant" ? <RichText text={m.content} /> : m.content) : <span className="animate-pulse text-slate-500">Asisten sedang menulis...</span>}</div>
+              <div className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 ${m.role === "user" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-800"}`}><Bubble message={m} /></div>
             </div>
           ))}
           <div ref={endRef} />

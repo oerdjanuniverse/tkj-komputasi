@@ -273,6 +273,15 @@ export function AdminUsers({ initialClass, openAdd }: { initialClass: string | n
 }
 
 /* ---------------- Impor Excel ---------------- */
+function Step({ n, title }: { n: number; title: string }) {
+  return <div className="mb-4 flex items-center gap-2.5"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-xs font-extrabold text-white">{n}</span><p className="font-extrabold">{title}</p></div>;
+}
+
+function uploadHint(pending: boolean, preview: ImportPreview | null) {
+  if (pending) return "Membaca berkas...";
+  return preview ? `${preview.rows.length} baris terbaca` : "Maksimal 1000 baris";
+}
+
 export function AdminImport({ initialRole }: { initialRole: "student" | "teacher" }) {
   const qc = useQueryClient();
   const [role, setRole] = useState<"student" | "teacher">(initialRole);
@@ -297,7 +306,6 @@ export function AdminImport({ initialRole }: { initialRole: "student" | "teacher
   });
   const pickRole = (r: "student" | "teacher") => { setRole(r); setPreview(null); setFileName(null); };
   const sorted = useMemo(() => preview ? [...preview.rows].sort((a, b) => Number(a.valid) - Number(b.valid) || a.row - b.row) : [], [preview]);
-  const Step = ({ n, title }: { n: number; title: string }) => <div className="mb-4 flex items-center gap-2.5"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-xs font-extrabold text-white">{n}</span><p className="font-extrabold">{title}</p></div>;
 
   return (
     <>
@@ -321,7 +329,7 @@ export function AdminImport({ initialRole }: { initialRole: "student" | "teacher
           <button data-testid="import-dropzone" onClick={() => inputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) { setFileName(f.name); upload.mutate(f); } }} className="flex h-[118px] w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 text-sm hover:border-blue-400 hover:bg-blue-50/40">
             <Upload size={20} className="text-slate-600" />
             <span className="mt-2 font-bold">{fileName ?? "Klik atau seret berkas .xlsx"}</span>
-            <span className="text-xs text-slate-500">{upload.isPending ? "Membaca berkas..." : preview ? `${preview.rows.length} baris terbaca` : "Maksimal 1000 baris"}</span>
+            <span className="text-xs text-slate-500">{uploadHint(upload.isPending, preview)}</span>
           </button>
           <input data-testid="import-file-input" ref={inputRef} type="file" accept=".xlsx" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setFileName(f.name); upload.mutate(f); } e.target.value = ""; }} />
         </div>

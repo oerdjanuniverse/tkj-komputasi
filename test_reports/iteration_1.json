@@ -1,0 +1,103 @@
+{
+  "iteration": 1,
+  "passed": 13,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [
+    "login credential discrepancy: bima_pratama/password123 (briefing seed_facts and test_credentials.md) returns 401 on POST /api/auth/login with role=student; account exists, active=true, role=student in DB, but password hash does not match password123. Likely changed by a prior session's own testing/dev activity and never reverted. Used eka_wulandari/password123 (works) as the Siswa account for all student-facing checks instead. Recommend main agent reset bima_pratama's password or update test_credentials.md."
+  ],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Kelola Materi (Guru) question list uses stable keys after refactor",
+      "name": "kelola-materi-question-keys-stable",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Added 2 questions (PROMPT_AAA_FIRST, PROMPT_BBB_SECOND) to a seeded section, opened Sunting on each, deleted the 1st via Hapus soal; remaining row/editor kept PROMPT_BBB_SECOND (no text jump). Batal restored original question count. Screenshot: after-delete-remaining-keeps-own-text."
+    },
+    {
+      "criterion": "'Buat dengan bantuan AI' still works after refactor",
+      "name": "kelola-materi-ai-generate-questions",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Clicked 'Buat dengan bantuan AI'; 3 new question rows appended within 60s matching /Soal \\d+ · Pilihan ganda · kategori C\\d/ pattern (real Gemini call). Batal discarded them, row count restored to original."
+    },
+    {
+      "criterion": "Kelola Materi matches design: no removed features",
+      "name": "kelola-materi-matches-design-no-removed-features",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Editor shows Judul bagian, Isi materi, Tambah soal, Batal, Simpan, Hapus bagian, header 'Buat dengan bantuan AI' + 'Tambah bagian'; verified absence of 'Ringkasan singkat', 'Sisipkan gambar', 'Pratinjau', 'Tulis draf dengan AI', 'Draf'/'Terbit', and drag/move markers in DOM."
+    },
+    {
+      "criterion": "Super Admin Impor dari Excel validation unchanged (validate_rows/import_preview split)",
+      "name": "superadmin-import-excel-validation",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Uploaded /tmp/rules.xlsx via Super Admin tab (demo-fill autofilled admin_sekolah); preview showed '2 valid' / '6 perlu diperbaiki' with exact statuses for rows 3,4,5,6,8,9 as specified. No 'Cetak kartu akun' text found. Batal clicked, no import performed."
+    },
+    {
+      "criterion": "Super Admin Impor dari Excel validation unchanged (validate_rows/import_preview split)",
+      "name": "test_tscheck_import_excel_validation.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/admin/import/preview with /tmp/rules.xlsx -> 200, valid_count=2, invalid_count=6, each expected row status matched exactly. POST with a file missing 'password_awal'/'kelas' columns -> 400 'Kolom wajib tidak ada: password_awal, kelas'."
+    },
+    {
+      "criterion": "Teacher class detail / dashboard numbers unchanged after class_detail refactor",
+      "name": "teacher-class-detail-numbers-match-dashboard",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Dasbor Guru card for X TKJ 1 rendered student/attempt/average numbers; clicking 'Pantau kelas' opened class detail with >=3 stat blocks and a student table where every row text contained one of Selesai/Sedang belajar/Belum mulai; no page errors thrown."
+    },
+    {
+      "criterion": "Teacher class detail / dashboard numbers unchanged after class_detail refactor",
+      "name": "test_tscheck_class_detail.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /api/teacher/class?name=X%20TKJ%201 -> 200, card contains student_count/quiz_attempts/average_score/average_progress as numbers; every student status in {Selesai, Sedang belajar, Belum mulai}; unauthorized role (student cookie) on same endpoint -> 401/403."
+    },
+    {
+      "criterion": "Rekap Nilai 'Semua percobaan' rows keyed by attempt id; Excel has 2 sheets",
+      "name": "rekap-nilai-attempts-keyed-by-id",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Opened Rekap Nilai -> Keduanya -> Semua percobaan; attempt rows rendered, no React 'key' console warnings captured; body text had no 'Soal tersulit' view."
+    },
+    {
+      "criterion": "Rekap Nilai 'Semua percobaan' rows keyed by attempt id; Excel has 2 sheets",
+      "name": "test_tscheck_recap_attempt_ids.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /api/teacher/recap -> 200, every attempt has a non-empty 'id'. GET /api/teacher/recap.xlsx -> 200, workbook sheetnames == ['Nilai terbaik', 'Semua percobaan']."
+    },
+    {
+      "criterion": "Student dashboard, quiz and Asisten AI still work after helper extraction",
+      "name": "student-dashboard-quiz-and-ai-assistant",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Logged in as eka_wulandari (bima_pratama password did not match password123 - see action_items); dashboard, material reader, quiz submit -> 'Nilai kamu: N · x/y benar' with button 'Kirim ulang jawaban', no review/explanation text found; Asisten AI in-scope question streamed a bolded (no raw **) Gemini answer, off-topic question got refusal starting with required text; exactly 2 suggestion pills (button[data-testid^=chat-prompt-])."
+    },
+    {
+      "criterion": "Student dashboard, quiz and Asisten AI still work after helper extraction",
+      "name": "test_tscheck_removed_endpoints.py::test_quiz_submit_response_keys_exact",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/learning/quiz/submit -> 200, response keys exactly {correct, feedback, material_id, progress, score, total}; no 'review' key present."
+    },
+    {
+      "criterion": "Removed endpoints are gone",
+      "name": "test_tscheck_removed_endpoints.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/teacher/images -> 404; PUT /api/teacher/materials-order -> 404; GET /api/teacher/hardest -> 404; GET /api/learning/images/x -> 404 (all with valid role cookies)."
+    },
+    {
+      "criterion": "Public ingress smoke check (required single pass through preview URL)",
+      "name": "public-url-student-login-dashboard",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Ran against https://tkj-komputasi--5h91gy2i.preview.emergentagent.com: student login + dashboard (stats, material list) rendered correctly through the public ingress."
+    }
+  ]
+}

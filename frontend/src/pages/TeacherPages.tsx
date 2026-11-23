@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -116,19 +116,42 @@ export function TeacherClass({ name }: { name: string }) {
 }
 
 /* ---------------- Kelola Materi ---------------- */
-type Draft = MaterialSaveInput & { id: string | null };
-const toDraft = (m: TeacherMaterial): Draft => ({ id: m.id, title: m.title, summary: m.summary, content: m.content, quiz_questions: m.quiz_questions.map((q) => ({ id: q.id, prompt: q.prompt, options: q.options, correct_index: q.correct_index, level: q.level })) });
+// `uid` is a client-only stable React key: new and AI-made questions have no server id yet.
+type DraftQuestion = TeacherQuestionInput & { uid: string };
+type Draft = Omit<MaterialSaveInput, "quiz_questions"> & { id: string | null; quiz_questions: DraftQuestion[] };
+const newUid = () => crypto.randomUUID();
+const withUid = (q: TeacherQuestionInput): DraftQuestion => ({ ...q, uid: q.id ?? newUid() });
+const toDraft = (m: TeacherMaterial): Draft => ({ id: m.id, title: m.title, summary: m.summary, content: m.content, quiz_questions: m.quiz_questions.map((q) => withUid({ id: q.id, prompt: q.prompt, options: q.options, correct_index: q.correct_index, level: q.level })) });
 const emptyDraft = (): Draft => ({ id: null, title: "", summary: "", content: "", quiz_questions: [] });
-const newQuestion = (): TeacherQuestionInput => ({ id: null, prompt: "", options: ["", "", "", ""], correct_index: 0, level: "C1" });
+const newQuestion = (): DraftQuestion => ({ id: null, prompt: "", options: ["", "", "", ""], correct_index: 0, level: "C1", uid: newUid() });
+const OPTION_SLOTS = ["A", "B", "C", "D", "E", "F"];
 
-function QuestionEditor({ q, index, onChange, onRemove }: { q: TeacherQuestionInput; index: number; onChange: (q: TeacherQuestionInput) => void; onRemove: () => void }) {
+function MaterialList({ materials, draft, onPick }: { materials: TeacherMaterial[]; draft: Draft | null; onPick: (m: TeacherMaterial) => void }) {
+  return (
+    <div data-testid="materials-list" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <p className="border-b border-slate-200 px-5 py-4 font-extrabold">Bagian materi</p>
+      {materials.map((m) => {
+        const active = m.id === draft?.id;
+        return (
+          <button data-testid={`materials-item-${m.id}`} key={m.id} onClick={() => onPick(m)} className={`flex w-full items-center gap-3.5 border-b border-slate-200 px-5 py-3.5 text-left transition-colors last:border-0 ${active ? "bg-blue-50" : "hover:bg-slate-50"}`}>
+            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold ${active ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"}`}>{m.order}</span>
+            <span><span className="block text-sm font-bold">{m.title}</span><span className="block text-xs text-slate-500">{m.quiz_questions.length} soal latihan</span></span>
+          </button>
+        );
+      })}
+      {draft && !draft.id && <div data-testid="materials-item-new" className="flex items-center gap-3.5 bg-blue-50 px-5 py-3.5"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-sm font-extrabold text-white">{materials.length + 1}</span><span className="text-sm font-bold">{draft.title || "Bagian baru"}</span></div>}
+    </div>
+  );
+}
+
+function QuestionEditor({ q, index, onChange, onRemove }: { q: DraftQuestion; index: number; onChange: (q: DraftQuestion) => void; onRemove: () => void }) {
   return (
     <div data-testid={`question-editor-${index}`} className="space-y-2.5 rounded-xl border border-blue-200 bg-blue-50/40 p-4">
       <Textarea data-testid={`question-prompt-${index}`} rows={2} placeholder="Tulis pertanyaan" value={q.prompt} onChange={(e) => onChange({ ...q, prompt: e.target.value })} className="bg-white" />
       {q.options.map((opt, oi) => (
-        <div key={oi} className="flex items-center gap-2">
+        <div key={`${q.uid}-${OPTION_SLOTS[oi]}`} className="flex items-center gap-2">
           <input data-testid={`question-correct-${index}-${oi}`} type="radio" name={`correct-${index}`} checked={q.correct_index === oi} onChange={() => onChange({ ...q, correct_index: oi })} aria-label={`Kunci jawaban ${oi + 1}`} />
-          <Input data-testid={`question-option-${index}-${oi}`} placeholder={`Pilihan ${String.fromCharCode(65 + oi)}`} value={opt} onChange={(e) => onChange({ ...q, options: q.options.map((o, i) => (i === oi ? e.target.value : o)) })} className="bg-white" />
+          <Input data-testid={`question-option-${index}-${oi}`} placeholder={`Pilihan ${OPTION_SLOTS[oi]}`} value={opt} onChange={(e) => onChange({ ...q, options: q.options.map((o, i) => (i === oi ? e.target.value : o)) })} className="bg-white" />
         </div>
       ))}
       <div className="flex items-center justify-between">
@@ -143,14 +166,14 @@ function QuestionEditor({ q, index, onChange, onRemove }: { q: TeacherQuestionIn
 
 export function TeacherMaterials() {
   const qc = useQueryClient();
-  const { data = [], isError } = useQuery({ queryKey: ["teacher-materials"], queryFn: () => apiGet<TeacherMaterial[]>("/teacher/materials"), retry: false });
-  const materials = isError ? [] : data;
+  const { data, isError } = useQuery({ queryKey: ["teacher-materials"], queryFn: () => apiGet<TeacherMaterial[]>("/teacher/materials"), retry: false });
+  const materials = useMemo(() => (isError || !data ? [] : data), [isError, data]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   useEffect(() => { if (!draft && materials.length) setDraft(toDraft(materials[0])); }, [materials, draft]);
   const current = materials.find((m) => m.id === draft?.id);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["teacher-materials"] }); void qc.invalidateQueries({ queryKey: ["materials"] }); };
-  const payload = (d: Draft): MaterialSaveInput => ({ title: d.title, summary: d.summary, content: d.content, quiz_questions: d.quiz_questions.map((q) => ({ ...q, options: q.options.filter((o) => o.trim()) })) });
+  const payload = (d: Draft): MaterialSaveInput => ({ title: d.title, summary: d.summary, content: d.content, quiz_questions: d.quiz_questions.map(({ uid: _uid, ...q }) => ({ ...q, options: q.options.filter((o) => o.trim()) })) });
   const save = useMutation({
     mutationFn: (d: Draft) => (d.id ? apiPut<TeacherMaterial>(`/teacher/materials/${d.id}`, payload(d)) : apiPost<TeacherMaterial>("/teacher/materials", payload(d))),
     onSuccess: (m) => { refresh(); setDraft(toDraft(m)); setEditing(null); toast.success("Materi disimpan dan langsung tampil di kedua kelas"); },
@@ -163,11 +186,13 @@ export function TeacherMaterials() {
   });
   const ai = useMutation({
     mutationFn: (d: Draft) => apiPost<AiQuestionsResponse>("/teacher/materials/ai-questions", payload({ ...d, title: d.title || "Berpikir Komputasional", quiz_questions: [] })),
-    onSuccess: (r) => { setDraft((d) => (d ? { ...d, quiz_questions: [...d.quiz_questions, ...r.questions.map((q) => ({ ...q, id: null }))] } : d)); toast.success(`${r.questions.length} soal dari AI ditambahkan. Periksa lalu klik Simpan.`); },
+    onSuccess: (r) => { setDraft((d) => (d ? { ...d, quiz_questions: [...d.quiz_questions, ...r.questions.map((q) => withUid({ ...q, id: null }))] } : d)); toast.success(`${r.questions.length} soal dari AI ditambahkan. Periksa lalu klik Simpan.`); },
     onError: (e) => toast.error(errorText(e)),
   });
   const pick = (m: TeacherMaterial) => { setDraft(toDraft(m)); setEditing(null); };
-  const setQ = (i: number, q: TeacherQuestionInput) => setDraft((d) => (d ? { ...d, quiz_questions: d.quiz_questions.map((x, xi) => (xi === i ? q : x)) } : d));
+  const fallback = () => (current ?? materials[0] ?? null);
+  const cancel = () => { setEditing(null); const m = fallback(); setDraft(m ? toDraft(m) : null); };
+  const setQ = (i: number, q: DraftQuestion) => setDraft((d) => (d ? { ...d, quiz_questions: d.quiz_questions.map((x, xi) => (xi === i ? q : x)) } : d));
   const valid = !!draft && draft.title.trim().length >= 2 && draft.quiz_questions.every((q) => q.prompt.trim().length >= 3 && q.options.filter((o) => o.trim()).length >= 2 && q.options[q.correct_index]?.trim());
 
   return (
@@ -179,19 +204,7 @@ export function TeacherMaterials() {
         </div>
       </PageHeader>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <div data-testid="materials-list" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <p className="border-b border-slate-200 px-5 py-4 font-extrabold">Bagian materi</p>
-          {materials.map((m) => {
-            const active = m.id === draft?.id;
-            return (
-              <button data-testid={`materials-item-${m.id}`} key={m.id} onClick={() => pick(m)} className={`flex w-full items-center gap-3.5 border-b border-slate-200 px-5 py-3.5 text-left transition-colors last:border-0 ${active ? "bg-blue-50" : "hover:bg-slate-50"}`}>
-                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold ${active ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"}`}>{m.order}</span>
-                <span><span className="block text-sm font-bold">{m.title}</span><span className="block text-xs text-slate-500">{m.quiz_questions.length} soal latihan</span></span>
-              </button>
-            );
-          })}
-          {draft && !draft.id && <div data-testid="materials-item-new" className="flex items-center gap-3.5 bg-blue-50 px-5 py-3.5"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-sm font-extrabold text-white">{materials.length + 1}</span><span className="text-sm font-bold">{draft.title || "Bagian baru"}</span></div>}
-        </div>
+        <MaterialList materials={materials} draft={draft} onPick={pick} />
         {draft ? (
           <div data-testid="material-editor" className="rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex items-center justify-between">
@@ -205,9 +218,9 @@ export function TeacherMaterials() {
             <p className="mb-2 mt-5 text-sm font-bold">Soal latihan</p>
             <div className="space-y-2">
               {draft.quiz_questions.map((q, i) => editing === i
-                ? <QuestionEditor key={i} q={q} index={i} onChange={(nq) => setQ(i, nq)} onRemove={() => { setDraft({ ...draft, quiz_questions: draft.quiz_questions.filter((_, xi) => xi !== i) }); setEditing(null); }} />
+                ? <QuestionEditor key={q.uid} q={q} index={i} onChange={(nq) => setQ(i, nq)} onRemove={() => { setDraft({ ...draft, quiz_questions: draft.quiz_questions.filter((_, xi) => xi !== i) }); setEditing(null); }} />
                 : (
-                  <div data-testid={`question-row-${i}`} key={i} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm">
+                  <div data-testid={`question-row-${i}`} key={q.uid} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm">
                     <span className="min-w-0 truncate">Soal {i + 1} · Pilihan ganda · kategori {q.level}{q.prompt ? <span className="text-slate-500"> — {q.prompt}</span> : null}</span>
                     <button data-testid={`question-edit-${i}`} onClick={() => setEditing(i)} className="shrink-0 font-bold text-blue-700">Sunting</button>
                   </div>
@@ -215,7 +228,7 @@ export function TeacherMaterials() {
               <button data-testid="question-add-button" onClick={() => { setDraft({ ...draft, quiz_questions: [...draft.quiz_questions, newQuestion()] }); setEditing(draft.quiz_questions.length); }} className="flex items-center gap-1.5 text-sm font-bold text-blue-700"><Plus size={15} /> Tambah soal</button>
             </div>
             <div className="mt-6 flex justify-end gap-2">
-              <Button data-testid="material-cancel-button" variant="outline" onClick={() => { setEditing(null); setDraft(current ? toDraft(current) : materials[0] ? toDraft(materials[0]) : null); }} className="h-11 rounded-xl">Batal</Button>
+              <Button data-testid="material-cancel-button" variant="outline" onClick={cancel} className="h-11 rounded-xl">Batal</Button>
               <Button data-testid="material-save-button" disabled={!valid || save.isPending} onClick={() => save.mutate(draft)} className="h-11 rounded-xl bg-blue-600 px-5 font-bold">{save.isPending ? "Menyimpan..." : "Simpan"}</Button>
             </div>
           </div>
@@ -271,7 +284,7 @@ export function TeacherRecap({ initialClass }: { initialClass: string | null }) 
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-700"><tr><th className="px-5 py-3.5">Waktu</th><th className="px-5 py-3.5">Siswa</th><th className="px-5 py-3.5">Kelas</th><th className="px-5 py-3.5">Bagian</th><th className="px-5 py-3.5">Nilai</th></tr></thead>
               <tbody>
                 {recap.attempts.map((a, i) => (
-                  <tr data-testid={`recap-attempt-${i}`} key={i} className="border-b border-slate-100 last:border-0">
+                  <tr data-testid={`recap-attempt-${i}`} key={a.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-5 py-3 text-slate-600">{new Date(a.created_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</td>
                     <td className="px-5 py-3 font-bold">{a.display_name}</td><td className="px-5 py-3 text-slate-600">{a.class_name}</td><td className="px-5 py-3">{a.material_title}</td><td className="px-5 py-3 font-bold">{a.score}</td>
                   </tr>

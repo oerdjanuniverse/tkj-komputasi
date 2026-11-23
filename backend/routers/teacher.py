@@ -43,30 +43,44 @@ async def run_llm(system: str, prompt: str, tag: str) -> str:
     return "".join(parts)
 
 
+def student_status(percent: int, has_scores: bool) -> str:
+    if percent >= 100:
+        return "Selesai"
+    return "Sedang belajar" if percent or has_scores else "Belum mulai"
+
+
+def student_row(student: dict, progress: dict, attempts: int, active: set[str]) -> ClassStudentRow:
+    done = len([m for m in progress.get("completed_material_ids", []) if m in active])
+    scores = [v for k, v in progress.get("quiz_scores", {}).items() if k in active]
+    percent = round(done / max(len(active), 1) * 100)
+    return ClassStudentRow(
+        id=student["id"], display_name=student["display_name"], username=student["username"], progress_percent=percent,
+        quiz_attempts=attempts, best_score=max(scores) if scores else None, status=student_status(percent, bool(scores)),
+    )
+
+
+async def attempt_counts(user_ids: list[str]) -> dict[str, int]:
+    if not user_ids:
+        return {}
+    pipeline = [{"$match": {"user_id": {"$in": user_ids}}}, {"$group": {"_id": "$user_id", "n": {"$sum": 1}}}]
+    return {row["_id"]: row["n"] async for row in db.quiz_attempts.aggregate(pipeline)}
+
+
+def mean(values: list[int]) -> int | None:
+    return round(sum(values) / len(values)) if values else None
+
+
 async def class_detail(name: str, material_ids: list[str]) -> ClassDetail:
     students = await db.users.find({"role": "student", "active": True, "class_name": name}).sort("display_name", 1).to_list(1000)
     ids = [s["id"] for s in students]
     progress = {p["user_id"]: p for p in await db.progress.find({"user_id": {"$in": ids}}).to_list(1000)} if ids else {}
-    counts: dict[str, int] = {}
-    if ids:
-        async for row in db.quiz_attempts.aggregate([{"$match": {"user_id": {"$in": ids}}}, {"$group": {"_id": "$user_id", "n": {"$sum": 1}}}]):
-            counts[row["_id"]] = row["n"]
+    counts = await attempt_counts(ids)
     active = set(material_ids)
-    total = max(len(material_ids), 1)
-    rows: list[ClassStudentRow] = []
-    for s in students:
-        p = progress.get(s["id"], {})
-        done = len([m for m in p.get("completed_material_ids", []) if m in active])
-        scores = [v for k, v in p.get("quiz_scores", {}).items() if k in active]
-        percent = round(done / total * 100)
-        status = "Selesai" if percent >= 100 else "Sedang belajar" if percent or scores else "Belum mulai"
-        rows.append(ClassStudentRow(id=s["id"], display_name=s["display_name"], username=s["username"], progress_percent=percent,
-                                    quiz_attempts=counts.get(s["id"], 0), best_score=max(scores) if scores else None, status=status))
-    scored = [r.best_score for r in rows if r.best_score is not None]
+    rows = [student_row(s, progress.get(s["id"], {}), counts.get(s["id"], 0), active) for s in students]
     card = TeacherClassCard(
         name=name, student_count=len(rows), quiz_attempts=sum(r.quiz_attempts for r in rows),
-        average_score=round(sum(scored) / len(scored)) if scored else None,
-        average_progress=round(sum(r.progress_percent for r in rows) / len(rows)) if rows else 0,
+        average_score=mean([r.best_score for r in rows if r.best_score is not None]),
+        average_progress=mean([r.progress_percent for r in rows]) or 0,
     )
     return ClassDetail(card=card, students=rows)
 
@@ -107,7 +121,7 @@ async def build_recap(class_name: str) -> Recap:
                              average=round(sum(scores.values()) / len(scores)) if scores else None))
     names = {s["id"]: s for s in students}
     attempts = [
-        RecapAttempt(display_name=names[a["user_id"]]["display_name"], class_name=names[a["user_id"]].get("class_name"),
+        RecapAttempt(id=a["id"], display_name=names[a["user_id"]]["display_name"], class_name=names[a["user_id"]].get("class_name"),
                      material_title=a["material_title"], score=a["score"], created_at=aware(a["created_at"]))
         for a in await db.quiz_attempts.find({"user_id": {"$in": sid}}).sort("created_at", -1).to_list(5000)
     ] if sid else []
@@ -209,12 +223,18 @@ async def ai_questions(input: MaterialSaveInput, _: dict = Depends(require_teach
     )
     try:
         text = await run_llm(system, prompt, "questions")
-        raw = json.loads(text[text.index("["): text.rindex("]") + 1])
-        keys = ("prompt", "options", "correct_index", "level")
-        questions = [TeacherQuestionInput(**{k: q[k] for k in keys if k in q}) for q in raw][:5]
     except HTTPException:
-        raise
+        raise  # 503 when the key is missing
     except Exception:
         raise HTTPException(status_code=502, detail="AI belum berhasil membuat soal. Coba lagi sebentar.")
-    return AiQuestionsResponse(questions=questions)
+    return AiQuestionsResponse(questions=parse_ai_questions(text))
+
+
+def parse_ai_questions(text: str) -> list[TeacherQuestionInput]:
+    keys = ("prompt", "options", "correct_index", "level")
+    try:
+        raw = json.loads(text[text.index("["): text.rindex("]") + 1])
+        return [TeacherQuestionInput(**{k: q[k] for k in keys if k in q}) for q in raw][:5]
+    except Exception:
+        raise HTTPException(status_code=502, detail="AI belum berhasil membuat soal. Coba lagi sebentar.")
 

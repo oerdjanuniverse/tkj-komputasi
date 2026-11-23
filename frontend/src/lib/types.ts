@@ -103,6 +103,7 @@ export interface RecapRow {
 }
 
 export interface RecapAttempt {
+  id: string;
   display_name: string;
   class_name: string | null;
   material_title: string;

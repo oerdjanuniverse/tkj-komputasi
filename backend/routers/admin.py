@@ -142,34 +142,77 @@ async def import_template(role: str = "student", _: dict = Depends(require_super
     )
 
 
+def _text(value) -> str:
+    return str(value or "").strip()
+
+
+def row_status(role: str, name: str, username: str, password: str, class_name: str | None,
+               taken: set[str], classes: set[str]) -> str:
+    """First failing rule wins; 'Valid' when every check passes."""
+    if not name or not username or not password:
+        return "Kolom wajib kosong"
+    if not USERNAME_RE.match(username):
+        return "Username tidak valid"
+    if len(password) < 6:
+        return "Password minimal 6 karakter"
+    if username in taken:
+        return "Username sudah dipakai"
+    if role == "student" and class_name not in classes:
+        return "Kelas belum terdaftar"
+    return "Valid"
+
+
 async def validate_rows(role: str, raw: list[dict]) -> list[ImportRow]:
     classes = await active_class_names()
-    usernames = [str(r.get("username") or "").strip().lower() for r in raw]
-    existing = {u["username"] for u in await db.users.find({"username": {"$in": usernames}}, {"username": 1}).to_list(5000)}
-    seen: set[str] = set()
+    usernames = [_text(r.get("username")).lower() for r in raw]
+    taken = {u["username"] for u in await db.users.find({"username": {"$in": usernames}}, {"username": 1}).to_list(5000)}
     rows: list[ImportRow] = []
     for item in raw:
-        name = str(item.get("display_name") or "").strip()
-        username = str(item.get("username") or "").strip().lower()
-        password = str(item.get("password") or "").strip()
-        class_name = str(item.get("class_name") or "").strip() or None
-        status = "Valid"
-        if not name or not username or not password:
-            status = "Kolom wajib kosong"
-        elif not USERNAME_RE.match(username):
-            status = "Username tidak valid"
-        elif len(password) < 6:
-            status = "Password minimal 6 karakter"
-        elif username in existing or username in seen:
-            status = "Username sudah dipakai"
-        elif role == "student" and class_name not in classes:
-            status = "Kelas belum terdaftar"
-        seen.add(username)
+        username = _text(item.get("username")).lower()
+        name, password = _text(item.get("display_name")), _text(item.get("password"))
+        class_name = _text(item.get("class_name")) or None
+        status = row_status(role, name, username, password, class_name, taken, classes)
+        taken.add(username)  # a later duplicate inside the same file is also "sudah dipakai"
         rows.append(ImportRow(
             row=int(item["row"]), display_name=name, username=username, password=password,
             class_name=class_name if role == "student" else None, valid=status == "Valid", status=status,
         ))
     return rows
+
+
+IMPORT_COLUMNS = {"nama": "display_name", "username": "username", "password_awal": "password", "kelas": "class_name"}
+
+
+def read_sheet(content: bytes) -> list[tuple]:
+    try:
+        ws = load_workbook(io.BytesIO(content), read_only=True, data_only=True).active
+        rows = list(ws.iter_rows(values_only=True))
+    except Exception:
+        raise HTTPException(status_code=400, detail="Berkas bukan Excel .xlsx yang valid")
+    if not rows:
+        raise HTTPException(status_code=400, detail="Berkas kosong")
+    return rows
+
+
+def column_positions(header_row: tuple, role: str) -> dict[str, int]:
+    header = [_text(h).lower() for h in header_row]
+    required = ["nama", "username", "password_awal"] + (["kelas"] if role == "student" else [])
+    missing = [c for c in required if c not in header]
+    if missing:
+        raise HTTPException(status_code=400, detail=f"Kolom wajib tidak ada: {', '.join(missing)}")
+    return {c: header.index(c) for c in required}
+
+
+def sheet_records(all_rows: list[tuple], positions: dict[str, int]) -> list[dict]:
+    records = []
+    for number, values in enumerate(all_rows[1:], start=2):
+        if not values or all(v in (None, "") for v in values):
+            continue
+        record: dict = {"row": number, "class_name": None}
+        for column, pos in positions.items():
+            record[IMPORT_COLUMNS[column]] = values[pos] if pos < len(values) else None
+        records.append(record)
+    return records
 
 
 @router.post("/import/preview", response_model=ImportPreview)
@@ -179,30 +222,8 @@ async def import_preview(role: str = Form(...), file: UploadFile = File(...), _:
     content = await file.read()
     if len(content) > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Berkas maksimal 5 MB")
-    try:
-        ws = load_workbook(io.BytesIO(content), read_only=True, data_only=True).active
-        all_rows = list(ws.iter_rows(values_only=True))
-    except Exception:
-        raise HTTPException(status_code=400, detail="Berkas bukan Excel .xlsx yang valid")
-    if not all_rows:
-        raise HTTPException(status_code=400, detail="Berkas kosong")
-    header = [str(h or "").strip().lower() for h in all_rows[0]]
-    required = ["nama", "username", "password_awal"] + (["kelas"] if role == "student" else [])
-    missing = [c for c in required if c not in header]
-    if missing:
-        raise HTTPException(status_code=400, detail=f"Kolom wajib tidak ada: {', '.join(missing)}")
-    idx = {c: header.index(c) for c in required}
-
-    def cell(values: tuple, column: str):
-        position = idx.get(column)
-        return values[position] if position is not None and position < len(values) else None
-
-    raw = []
-    for number, values in enumerate(all_rows[1:], start=2):
-        if not values or all(v in (None, "") for v in values):
-            continue
-        raw.append({"row": number, "display_name": cell(values, "nama"), "username": cell(values, "username"),
-                    "password": cell(values, "password_awal"), "class_name": cell(values, "kelas")})
+    all_rows = read_sheet(content)
+    raw = sheet_records(all_rows, column_positions(all_rows[0], role))
     if len(raw) > 1000:
         raise HTTPException(status_code=400, detail="Maksimal 1000 baris per impor")
     rows = await validate_rows(role, raw)

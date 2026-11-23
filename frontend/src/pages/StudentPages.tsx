@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { apiGet, apiPost, apiPostStream } from "@/lib/api";
+import { readSse } from "@/lib/sse";
 import type { ChatMessage, Material, Progress, QuizAttempt, QuizResult, User } from "@/lib/types";
 import { Note, PageHeader, errorText } from "@/pages/AdminPages";
 
@@ -29,26 +30,6 @@ function MaterialAction({ material, done, isNext, score, started, onOpen }: { ma
 function submitLabel(pending: boolean, submitted: boolean) {
   if (pending) return "Menilai...";
   return submitted ? "Kirim ulang jawaban" : "Kirim jawaban";
-}
-
-/** Reads the backend's SSE stream ("data: {...}" events) and hands each text chunk to onText. */
-async function readSse(res: Response, onText: (text: string) => void) {
-  const reader = res.body?.getReader();
-  if (!reader) throw new Error("stream unavailable");
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    buffer += decoder.decode(value, { stream: true });
-    const events = buffer.split("\n\n");
-    buffer = events.pop() ?? "";
-    for (const ev of events) {
-      const line = ev.split("\n").find((l) => l.startsWith("data: "));
-      const payload = line ? (JSON.parse(line.slice(6)) as { content?: string }) : null;
-      if (payload?.content) onText(payload.content);
-    }
-  }
 }
 
 function Bubble({ message }: { message: ChatMessage }) {

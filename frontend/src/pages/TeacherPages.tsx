@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Sparkles } from "lucide-react";
+import { FileUp, Plus, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
-import type { Activity, AiQuestionsResponse, TeacherClassCard, ClassDetail, MaterialSaveInput, MessageResponse, Recap, TeacherMaterial, TeacherQuestionInput } from "@/lib/types";
+import { apiDelete, apiGet, apiPost, apiPostStream, apiPut, apiUpload } from "@/lib/api";
+import { readSse } from "@/lib/sse";
+import type { Activity, AiQuestionsResponse, PdfTextResponse, TeacherClassCard, ClassDetail, MaterialSaveInput, MessageResponse, Recap, TeacherMaterial, TeacherQuestionInput } from "@/lib/types";
 import { Note, PageHeader, errorText } from "@/pages/AdminPages";
 
 export function useTeacherClasses(enabled = true) {
@@ -164,6 +165,32 @@ function QuestionEditor({ q, index, onChange, onRemove }: { q: DraftQuestion; in
   );
 }
 
+/** Streams an AI-written reading text for a section title into the editor; stop() aborts it. */
+function useAiWriter(onChunk: (text: string) => void) {
+  const [writing, setWriting] = useState(false);
+  const ctrl = useRef<AbortController | null>(null);
+  const chunk = useRef(onChunk);
+  chunk.current = onChunk;
+  useEffect(() => () => ctrl.current?.abort(), []);
+  const stop = () => { ctrl.current?.abort(); ctrl.current = null; setWriting(false); };
+  const start = async (title: string) => {
+    ctrl.current?.abort();
+    const c = new AbortController();
+    ctrl.current = c;
+    setWriting(true);
+    try {
+      const res = await apiPostStream("/teacher/materials/ai-draft", { title }, c.signal);
+      await readSse(res, (t) => { if (!c.signal.aborted) chunk.current(t); });
+      if (!c.signal.aborted) toast.success("AI selesai menulis materi. Periksa dan sunting, lalu klik Simpan.");
+    } catch (e) {
+      if (!c.signal.aborted) toast.error(e instanceof Error && !("status" in e) ? e.message : errorText(e));
+    } finally {
+      if (ctrl.current === c) { ctrl.current = null; setWriting(false); }
+    }
+  };
+  return { writing, start, stop };
+}
+
 export function TeacherMaterials() {
   const qc = useQueryClient();
   const { data, isError } = useQuery({ queryKey: ["teacher-materials"], queryFn: () => apiGet<TeacherMaterial[]>("/teacher/materials"), retry: false });
@@ -189,9 +216,29 @@ export function TeacherMaterials() {
     onSuccess: (r) => { setDraft((d) => (d ? { ...d, quiz_questions: [...d.quiz_questions, ...r.questions.map((q) => withUid({ ...q, id: null }))] } : d)); toast.success(`${r.questions.length} soal dari AI ditambahkan. Periksa lalu klik Simpan.`); },
     onError: (e) => toast.error(errorText(e)),
   });
-  const pick = (m: TeacherMaterial) => { setDraft(toDraft(m)); setEditing(null); };
+  const writer = useAiWriter((t) => setDraft((d) => (d ? { ...d, content: d.content + t } : d)));
+  const pdfRef = useRef<HTMLInputElement>(null);
+  const pdf = useMutation({
+    mutationFn: (file: File) => { const form = new FormData(); form.append("file", file); return apiUpload<PdfTextResponse>("/teacher/materials/pdf-text", form); },
+    onSuccess: (r) => {
+      setDraft((d) => (d ? { ...d, title: d.title.trim() ? d.title : r.title, content: r.content } : d));
+      toast.success(`Teks dari ${r.pages} halaman PDF dimasukkan ke Isi materi. Rapikan bila perlu, lalu klik Simpan.`);
+      if (r.truncated) toast.warning("PDF sangat panjang, jadi hanya sekitar 40.000 karakter pertama yang diambil.");
+    },
+    onError: (e) => toast.error(errorText(e)),
+  });
+  const confirmReplace = () => !draft?.content.trim() || window.confirm("Isi materi yang sekarang akan diganti. Lanjutkan?");
+  const choosePdf = () => { if (confirmReplace()) pdfRef.current?.click(); };
+  const writeWithAi = (auto: boolean) => {
+    if (!draft || writer.writing || draft.title.trim().length < 3) return;
+    if (auto && (draft.id || draft.content.trim())) return; // auto only fills an empty new section
+    if (!auto && !confirmReplace()) return;
+    setDraft({ ...draft, content: "" });
+    void writer.start(draft.title.trim());
+  };
+  const pick = (m: TeacherMaterial) => { writer.stop(); setDraft(toDraft(m)); setEditing(null); };
   const fallback = () => (current ?? materials[0] ?? null);
-  const cancel = () => { setEditing(null); const m = fallback(); setDraft(m ? toDraft(m) : null); };
+  const cancel = () => { writer.stop(); setEditing(null); const m = fallback(); setDraft(m ? toDraft(m) : null); };
   const setQ = (i: number, q: DraftQuestion) => setDraft((d) => (d ? { ...d, quiz_questions: d.quiz_questions.map((x, xi) => (xi === i ? q : x)) } : d));
   const valid = !!draft && draft.title.trim().length >= 2 && draft.quiz_questions.every((q) => q.prompt.trim().length >= 3 && q.options.filter((o) => o.trim()).length >= 2 && q.options[q.correct_index]?.trim());
 
@@ -200,7 +247,7 @@ export function TeacherMaterials() {
       <PageHeader title="Kelola Materi" copy="Materi KKA elemen Berpikir Komputasional. Perubahan langsung tampil di kedua kelas.">
         <div className="flex flex-wrap gap-2">
           <button data-testid="materials-ai-button" disabled={!draft || ai.isPending} onClick={() => draft && ai.mutate(draft)} className="flex h-11 items-center gap-2 rounded-xl border border-blue-600 bg-blue-50 px-4 text-sm font-bold text-blue-700 hover:bg-blue-100 disabled:opacity-50"><Sparkles size={16} />{ai.isPending ? "AI sedang menyusun..." : "Buat dengan bantuan AI"}</button>
-          <Button data-testid="materials-add-button" onClick={() => { setDraft(emptyDraft()); setEditing(null); }} className="h-11 rounded-xl bg-blue-600 px-4 font-bold">Tambah bagian</Button>
+          <Button data-testid="materials-add-button" onClick={() => { writer.stop(); setDraft(emptyDraft()); setEditing(null); }} className="h-11 rounded-xl bg-blue-600 px-4 font-bold">Tambah bagian</Button>
         </div>
       </PageHeader>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
@@ -212,9 +259,20 @@ export function TeacherMaterials() {
               {draft.id && <button data-testid="material-delete-button" onClick={() => { if (window.confirm("Hapus bagian ini? Siswa tidak akan melihatnya lagi.")) remove.mutate(draft.id as string); }} className="text-sm font-bold text-red-700">Hapus bagian</button>}
             </div>
             <label className="mt-4 block text-sm font-bold">Judul bagian</label>
-            <Input data-testid="material-title-input" className="mt-1.5 h-11 rounded-xl" placeholder="Contoh: Dekomposisi" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-            <label className="mt-4 block text-sm font-bold">Isi materi</label>
-            <Textarea data-testid="material-content-input" rows={8} className="mt-1.5 rounded-xl" placeholder="Tulis atau tempel isi materi di sini..." value={draft.content} onChange={(e) => setDraft({ ...draft, content: e.target.value })} />
+            <Input data-testid="material-title-input" className="mt-1.5 h-11 rounded-xl" placeholder="Contoh: Dekomposisi" value={draft.title} disabled={writer.writing} onChange={(e) => setDraft({ ...draft, title: e.target.value })} onBlur={() => writeWithAi(true)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); writeWithAi(true); } }} />
+            {!draft.id && !draft.content.trim() && !writer.writing && <p data-testid="material-ai-auto-hint" className="mt-1.5 text-xs text-slate-500">Tulis judul lalu tekan Enter, AI langsung menuliskan materinya. Atau unggah PDF.</p>}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+              <label className="block shrink-0 text-sm font-bold">Isi materi</label>
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                {writer.writing
+                  ? <button data-testid="material-ai-stop-button" onClick={writer.stop} className="text-sm font-bold text-red-700">Hentikan</button>
+                  : <button data-testid="material-ai-write-button" disabled={draft.title.trim().length < 3 || pdf.isPending} onClick={() => writeWithAi(false)} className="flex items-center gap-1.5 text-sm font-bold text-blue-700 disabled:opacity-50"><Sparkles size={15} />Tulis dengan AI</button>}
+                <button data-testid="material-pdf-button" disabled={writer.writing || pdf.isPending} onClick={choosePdf} className="flex items-center gap-1.5 text-sm font-bold text-blue-700 disabled:opacity-50"><FileUp size={15} />{pdf.isPending ? "Membaca PDF..." : "Unggah PDF"}</button>
+                <input data-testid="material-pdf-input" ref={pdfRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) pdf.mutate(f); e.target.value = ""; }} />
+              </span>
+            </div>
+            {writer.writing && <p data-testid="material-ai-writing" className="mt-1.5 animate-pulse text-xs font-semibold text-blue-700">AI sedang menulis materi &ldquo;{draft.title}&rdquo;...</p>}
+            <Textarea data-testid="material-content-input" rows={14} readOnly={writer.writing} className="mt-1.5 rounded-xl leading-6" placeholder="Tulis atau tempel isi materi di sini..." value={draft.content} onChange={(e) => setDraft({ ...draft, content: e.target.value })} />
             <p className="mb-2 mt-5 text-sm font-bold">Soal latihan</p>
             <div className="space-y-2">
               {draft.quiz_questions.map((q, i) => editing === i
@@ -229,7 +287,7 @@ export function TeacherMaterials() {
             </div>
             <div className="mt-6 flex justify-end gap-2">
               <Button data-testid="material-cancel-button" variant="outline" onClick={cancel} className="h-11 rounded-xl">Batal</Button>
-              <Button data-testid="material-save-button" disabled={!valid || save.isPending} onClick={() => save.mutate(draft)} className="h-11 rounded-xl bg-blue-600 px-5 font-bold">{save.isPending ? "Menyimpan..." : "Simpan"}</Button>
+              <Button data-testid="material-save-button" disabled={!valid || save.isPending || writer.writing} onClick={() => save.mutate(draft)} className="h-11 rounded-xl bg-blue-600 px-5 font-bold">{save.isPending ? "Menyimpan..." : "Simpan"}</Button>
             </div>
           </div>
         ) : <div data-testid="material-editor-empty" className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">Pilih bagian materi di kiri, atau klik Tambah bagian.</div>}

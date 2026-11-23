@@ -37,7 +37,7 @@ class TeacherMaterial(BaseModel):
 class MaterialSaveInput(BaseModel):
     title: str = Field(min_length=2, max_length=120)
     summary: str = Field(default="", max_length=300)
-    content: str = Field(default="", max_length=20000)
+    content: str = Field(default="", max_length=40000)
     quiz_questions: list[TeacherQuestionInput] = Field(default_factory=list, max_length=30)
 
 
@@ -199,3 +199,14 @@ class ImportCommitResult(BaseModel):
 
 
 AdminOverview.model_rebuild()
+
+
+class AiDraftInput(BaseModel):
+    title: str = Field(min_length=3, max_length=120)
+
+
+class PdfTextResponse(BaseModel):
+    title: str
+    content: str
+    pages: int
+    truncated: bool

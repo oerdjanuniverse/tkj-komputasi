@@ -54,11 +54,12 @@ export const apiUpload = async <T>(path: string, form: FormData): Promise<T> => 
   return (await res.json()) as T;
 };
 
-export const apiPostStream = async (path: string, body: JsonBody): Promise<Response> => {
+export const apiPostStream = async (path: string, body: JsonBody, signal?: AbortSignal): Promise<Response> => {
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
   if (!res.ok) {
     const errBody = await res.json().catch(() => null);

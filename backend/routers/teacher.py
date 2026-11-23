@@ -4,9 +4,10 @@ import re
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
+from pypdf import PdfReader
 
 from emergentintegrations.llm.chat import StreamDone, TextDelta, UserMessage
 from lib.llm import friendly_llm_error, gemini_chat, gemini_key
@@ -15,6 +16,7 @@ from lib.auth import require_teacher
 from lib.db import db
 from models.auth import MessageResponse
 from models.content import (
+    AiDraftInput, PdfTextResponse,
     Activity, AiQuestionsResponse, ClassDetail, ClassStudentRow, MaterialSaveInput, Recap, RecapAttempt,
     RecapMaterial, RecapRow, TeacherClassCard, TeacherMaterial, TeacherQuestion, TeacherQuestionInput,
 )
@@ -160,6 +162,14 @@ def teacher_material(m: dict) -> TeacherMaterial:
     )
 
 
+def auto_summary(summary: str, content: str) -> str:
+    """Students see the summary under each section title; derive one from the first sentence when empty."""
+    if summary.strip():
+        return summary.strip()
+    first = re.split(r"(?<=[.!?])\s", content.strip(), maxsplit=1)[0] if content.strip() else ""
+    return first[:157] + "..." if len(first) > 160 else first
+
+
 def clean_questions(items: list[TeacherQuestionInput]) -> list[dict]:
     out = []
     for q in items:
@@ -179,7 +189,7 @@ async def list_materials(_: dict = Depends(require_teacher)):
 async def create_material(input: MaterialSaveInput, _: dict = Depends(require_teacher)):
     last = await db.materials.find(ACTIVE).sort("order", -1).to_list(1)
     order = (last[0]["order"] + 1) if last else 1
-    doc = {"id": str(uuid.uuid4()), "order": order, "eyebrow": f"BAGIAN {order:02d}", "title": input.title.strip(), "summary": input.summary.strip(),
+    doc = {"id": str(uuid.uuid4()), "order": order, "eyebrow": f"BAGIAN {order:02d}", "title": input.title.strip(), "summary": auto_summary(input.summary, input.content),
            "content": input.content.strip(), "quiz_questions": clean_questions(input.quiz_questions), "active": True, "created_at": datetime.now(timezone.utc)}
     await db.materials.insert_one(doc)
     return teacher_material(doc)
@@ -187,7 +197,7 @@ async def create_material(input: MaterialSaveInput, _: dict = Depends(require_te
 
 @router.put("/materials/{material_id}", response_model=TeacherMaterial)
 async def update_material(material_id: str, input: MaterialSaveInput, _: dict = Depends(require_teacher)):
-    update = {"title": input.title.strip(), "summary": input.summary.strip(), "content": input.content.strip(),
+    update = {"title": input.title.strip(), "summary": auto_summary(input.summary, input.content), "content": input.content.strip(),
               "quiz_questions": clean_questions(input.quiz_questions), "updated_at": datetime.now(timezone.utc)}
     result = await db.materials.find_one_and_update({"id": material_id, **ACTIVE}, {"$set": update}, return_document=True)
     if not result:
@@ -237,3 +247,88 @@ def parse_ai_questions(text: str) -> list[TeacherQuestionInput]:
     except Exception:
         raise HTTPException(status_code=502, detail="AI belum berhasil membuat soal. Coba lagi sebentar.")
 
+
+
+MAX_PDF_BYTES = 10 * 1024 * 1024
+MAX_CONTENT_CHARS = 40000
+
+
+def tidy_pdf_text(raw: str) -> str:
+    """Join hard-wrapped lines into paragraphs; keep blank lines and list items as breaks."""
+    text = raw.replace("\r", "").replace("\u00ad", "")
+    text = re.sub(r"-\n(?=[a-z])", "", text)  # re-join words hyphenated across lines
+    paragraphs = []
+    for block in re.split(r"\n\s*\n", text):
+        lines = [ln.strip() for ln in block.split("\n") if ln.strip()]
+        merged: list[str] = []
+        for line in lines:
+            starts_item = re.match(r"^(\d+[.)]|[-•*▪])\s", line)
+            # A hard-wrapped sentence continues on a line that starts lowercase; headings and new sentences don't.
+            if merged and not starts_item and line[:1].islower() and not re.search(r"[.:!?]$", merged[-1]):
+                merged[-1] = f"{merged[-1]} {line}"
+            else:
+                merged.append(line)
+        if merged:
+            paragraphs.append("\n".join(merged))
+    return re.sub(r"[ \t]{2,}", " ", "\n\n".join(paragraphs)).strip()
+
+
+@router.post("/materials/pdf-text", response_model=PdfTextResponse)
+async def pdf_text(file: UploadFile = File(...), _: dict = Depends(require_teacher)):
+    data = await file.read(MAX_PDF_BYTES + 1)
+    if len(data) > MAX_PDF_BYTES:
+        raise HTTPException(status_code=400, detail="Ukuran PDF maksimal 10 MB")
+    if not data.startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="Berkas harus berformat PDF")
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            raise HTTPException(status_code=400, detail="PDF terkunci kata sandi. Buka kuncinya lalu unggah ulang.")
+        text = tidy_pdf_text("\n\n".join(page.extract_text() or "" for page in reader.pages))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="PDF tidak dapat dibaca. Coba simpan ulang PDF-nya lalu unggah lagi.")
+    if len(text) < 30:
+        raise HTTPException(status_code=400, detail="Tidak ada teks yang bisa diambil. PDF ini kemungkinan hasil scan atau gambar.")
+    title = re.sub(r"[_-]+", " ", (file.filename or "").rsplit(".", 1)[0]).strip()[:120]
+    return PdfTextResponse(title=title, content=text[:MAX_CONTENT_CHARS], pages=len(reader.pages), truncated=len(text) > MAX_CONTENT_CHARS)
+
+
+DRAFT_SYSTEM = (
+    "Anda penulis bahan ajar KKA untuk siswa Kelas 10 Jurusan TKJ, KHUSUS elemen Berpikir Komputasional "
+    "(dekomposisi, pengenalan pola, abstraksi, algoritma, dan penerapannya pada masalah TKJ/jaringan dasar). "
+    "Jika judul di luar topik itu, tetap tulis materi Berpikir Komputasional yang paling dekat dengan judul dalam konteks TKJ."
+)
+
+
+def draft_prompt(title: str) -> str:
+    return (
+        f"Tulis materi bacaan lengkap berjudul: {title}\n\n"
+        "Ketentuan: Bahasa Indonesia baku yang ramah untuk siswa kelas 10, 600-900 kata, teks biasa tanpa markdown "
+        "(tanpa #, **, atau tabel). Pisahkan paragraf dengan satu baris kosong. Susunan: "
+        "pengertian dan tujuan; penjelasan konsep inti; minimal dua contoh nyata di lab/praktik TKJ (misalnya instalasi "
+        "jaringan, troubleshooting koneksi, konfigurasi IP); langkah-langkah bernomor ('1. ', '2. ') bila relevan; "
+        "kesalahan yang sering terjadi; rangkuman singkat; dan paragraf terakhir diawali 'Coba pikirkan:' berisi dua "
+        "pertanyaan refleksi. Jangan menulis judul ulang di awal."
+    )
+
+
+@router.post("/materials/ai-draft")
+async def ai_draft(input: AiDraftInput, _: dict = Depends(require_teacher)):
+    if not gemini_key():
+        raise HTTPException(status_code=503, detail="API key Gemini belum diatur")
+
+    async def events():
+        try:
+            chat = gemini_chat(f"kka-draft-{uuid.uuid4()}", DRAFT_SYSTEM)
+            async for event in chat.stream_message(UserMessage(text=draft_prompt(input.title.strip()))):
+                if isinstance(event, TextDelta):
+                    yield f"data: {json.dumps({'content': event.content}, ensure_ascii=False)}\n\n"
+                elif isinstance(event, StreamDone):
+                    break
+            yield f"event: done\ndata: {json.dumps({'ok': True})}\n\n"
+        except Exception as exc:
+            yield f"event: error\ndata: {json.dumps({'error': friendly_llm_error(exc)}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

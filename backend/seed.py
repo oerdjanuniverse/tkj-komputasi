@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import uuid
 
 from lib.auth import hash_password
+from lib.default_content import RICH_CONTENT
 from lib.db import client, db, ensure_indexes
 
 
@@ -71,7 +72,11 @@ async def seed_data() -> None:
         user = {**account, "id": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"kka-demo:{account['username']}")), "password_hash": hash_password("password123"), "active": True, "created_at": now}
         await db.users.update_one({"username": account["username"]}, {"$setOnInsert": user}, upsert=True)
     for material in MATERIALS:
-        await db.materials.update_one({"id": material["id"]}, {"$setOnInsert": {**material, "active": True}}, upsert=True)
+        rich = RICH_CONTENT.get(material["id"])
+        doc = {**material, "content": rich or material["content"], "active": True}
+        await db.materials.update_one({"id": material["id"]}, {"$setOnInsert": doc}, upsert=True)
+        if rich:  # upgrade the old short default text only; a teacher's own edits never match it
+            await db.materials.update_one({"id": material["id"], "content": material["content"]}, {"$set": {"content": rich}})
     for name in ["X TKJ 1", "X TKJ 2"]:
         await db.classes.update_one(
             {"name": name},

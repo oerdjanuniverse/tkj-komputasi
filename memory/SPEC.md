@@ -27,6 +27,12 @@ Web pembelajaran Bahasa Indonesia untuk KKA Kelas 10 TKJ dengan materi Berpikir 
 4. Guru melihat progres siswa dan ekspor rekap CSV.
 5. Super Admin membuat akun siswa/guru.
 
+## Materi: bacaan panjang, PDF, AI otomatis
+- 5 materi bawaan berisi bacaan ±340-390 kata (`lib/default_content.py`); seed hanya meng-upgrade bagian yang isinya masih persis teks pendek lama.
+- Kelola Materi: "Unggah PDF" → POST /api/teacher/materials/pdf-text (pypdf, maks 10 MB, tolak PDF scan/terkunci, maks 40.000 karakter) mengisi Isi materi (+ judul dari nama file bila kosong). Guru menyunting lalu Simpan.
+- AI otomatis: pada bagian BARU dengan isi kosong, setelah judul diisi lalu Enter/blur, POST /api/teacher/materials/ai-draft (SSE, Gemini, 600-900 kata, dibatasi topik BK TKJ) menulis isi bertahap ke editor. Tombol "Tulis dengan AI" (minta konfirmasi bila menimpa) dan "Hentikan". Belum tersimpan sampai klik Simpan.
+- Ringkasan (summary) otomatis diambil dari kalimat pertama isi bila kosong.
+
 ## AI key
 Semua panggilan Gemini (chat + 'Buat dengan bantuan AI') memakai key milik sekolah `GEMINI_API_KEY` (backend/.env, diatur lewat kartu secrets) melalui `lib/llm.py` (model gemini-3-flash-preview). Tidak ada fallback ke EMERGENT_LLM_KEY. Error kuota/key tidak valid ditampilkan sebagai pesan ramah (friendly_llm_error).
 

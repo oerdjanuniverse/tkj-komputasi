@@ -197,3 +197,10 @@ export interface ChatMessage {
 export interface MessageResponse {
   message: string;
 }
+
+export interface PdfTextResponse {
+  title: string;
+  content: string;
+  pages: number;
+  truncated: boolean;
+}

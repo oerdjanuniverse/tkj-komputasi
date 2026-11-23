@@ -1,6 +1,5 @@
 import io
 import json
-import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -9,7 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 
-from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
+from emergentintegrations.llm.chat import StreamDone, TextDelta, UserMessage
+from lib.llm import friendly_llm_error, gemini_chat, gemini_key
 from lib.activity import aware
 from lib.auth import require_teacher
 from lib.db import db
@@ -30,10 +30,9 @@ async def materials_active() -> list[dict]:
 
 
 async def run_llm(system: str, prompt: str, tag: str) -> str:
-    key = os.getenv("EMERGENT_LLM_KEY", "")
-    if not key:
-        raise HTTPException(status_code=503, detail="Asisten AI belum dikonfigurasi")
-    chat = LlmChat(api_key=key, session_id=f"kka-{tag}-{uuid.uuid4()}", system_message=system).with_model("gemini", "gemini-3-flash-preview")
+    if not gemini_key():
+        raise HTTPException(status_code=503, detail="API key Gemini belum diatur")
+    chat = gemini_chat(f"kka-{tag}-{uuid.uuid4()}", system)
     parts: list[str] = []
     async for event in chat.stream_message(UserMessage(text=prompt)):
         if isinstance(event, TextDelta):
@@ -225,8 +224,8 @@ async def ai_questions(input: MaterialSaveInput, _: dict = Depends(require_teach
         text = await run_llm(system, prompt, "questions")
     except HTTPException:
         raise  # 503 when the key is missing
-    except Exception:
-        raise HTTPException(status_code=502, detail="AI belum berhasil membuat soal. Coba lagi sebentar.")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=friendly_llm_error(exc))
     return AiQuestionsResponse(questions=parse_ai_questions(text))
 
 

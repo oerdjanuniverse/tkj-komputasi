@@ -1,5 +1,5 @@
+import logging
 import json
-import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -7,8 +7,9 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
-from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
+from emergentintegrations.llm.chat import StreamDone, TextDelta, UserMessage
 from lib.activity import log_activity
+from lib.llm import friendly_llm_error, gemini_chat, gemini_key
 from lib.auth import require_user
 from lib.db import db
 from models.chat import ChatMessageResponse, ChatRequest
@@ -70,8 +71,7 @@ async def message(input: ChatRequest, user: dict = Depends(require_user)):
             yield sse("delta", {"content": assistant})
             yield sse("done", {"id": assistant_id})
             return
-        key = os.getenv("EMERGENT_LLM_KEY", "")
-        if not key:
+        if not gemini_key():
             assistant = "Asisten AI sedang dikonfigurasi. Silakan gunakan ringkasan materi dan latihan yang tersedia."
             await db.chat_messages.insert_one({"id": assistant_id, "user_id": user["id"], "role": "assistant", "content": assistant, "created_at": datetime.now(timezone.utc)})
             yield sse("delta", {"content": assistant})
@@ -87,7 +87,7 @@ async def message(input: ChatRequest, user: dict = Depends(require_user)):
         )
         assistant_parts: list[str] = []
         try:
-            chat = LlmChat(api_key=key, session_id=f"kka-{user['id']}", system_message=system).with_model("gemini", "gemini-3-flash-preview")
+            chat = gemini_chat(f"kka-{user['id']}", system)
             async for event in chat.stream_message(UserMessage(text=input.message)):
                 if isinstance(event, TextDelta):
                     assistant_parts.append(event.content)
@@ -95,8 +95,9 @@ async def message(input: ChatRequest, user: dict = Depends(require_user)):
                 elif isinstance(event, StreamDone):
                     break
             assistant = "".join(assistant_parts).strip() or REFUSAL
-        except Exception:
-            assistant = "Maaf, asisten sedang sibuk. Tetap gunakan materi KKA Berpikir Komputasional yang tersedia dan coba lagi sebentar."
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Gemini chat gagal: %s", type(exc).__name__)
+            assistant = friendly_llm_error(exc)
             yield sse("delta", {"content": assistant})
         await db.chat_messages.insert_one({"id": assistant_id, "user_id": user["id"], "role": "assistant", "content": assistant, "created_at": datetime.now(timezone.utc)})
         yield sse("done", {"id": assistant_id})

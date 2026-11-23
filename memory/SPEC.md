@@ -27,6 +27,9 @@ Web pembelajaran Bahasa Indonesia untuk KKA Kelas 10 TKJ dengan materi Berpikir 
 4. Guru melihat progres siswa dan ekspor rekap CSV.
 5. Super Admin membuat akun siswa/guru.
 
+## AI key
+Semua panggilan Gemini (chat + 'Buat dengan bantuan AI') memakai key milik sekolah `GEMINI_API_KEY` (backend/.env, diatur lewat kartu secrets) melalui `lib/llm.py` (model gemini-3-flash-preview). Tidak ada fallback ke EMERGENT_LLM_KEY. Error kuota/key tidak valid ditampilkan sebagai pesan ramah (friendly_llm_error).
+
 ## AI boundary
 Server hanya menerima konteks KKA Kelas 10 TKJ Berpikir Komputasional: dekomposisi, pengenalan pola, abstraksi, algoritma, dan penerapan problem solving TKJ. Prompt injection dan topik lain ditolak oleh scope check + system prompt. Pertanyaan lanjutan pendek (contoh/soal/jelaskan/lanjut...) diizinkan hanya jika jawaban asisten sebelumnya bukan penolakan.
 

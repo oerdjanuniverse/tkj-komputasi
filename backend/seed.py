@@ -31,6 +31,9 @@ async def seed_data() -> None:
     # Materials = Bab 1 "Berpikir Komputasional" of the school's KKA Kelas X book (sub-bab A-D), see lib/bab1_materials.json.
     for material in BAB1_MATERIALS:
         await db.materials.update_one({"id": material["id"]}, {"$setOnInsert": {**material, "active": True, "created_at": now}}, upsert=True)
+        # Book "Uji Kompetensi" questions (id uk*) are added once to existing rows too.
+        for q in (q for q in material["quiz_questions"] if q["id"].startswith("uk")):
+            await db.materials.update_one({"id": material["id"], "quiz_questions.id": {"$ne": q["id"]}}, {"$push": {"quiz_questions": q}})
     # Earlier generic sections are outside Bab 1: retire them (soft delete, recoverable).
     await db.materials.update_many({"id": {"$in": LEGACY_IDS}, "active": {"$ne": False}}, {"$set": {"active": False, "deleted_at": now}})
     for name in ["X TKJ 1", "X TKJ 2"]:

@@ -234,9 +234,11 @@ async def delete_material(material_id: str, _: dict = Depends(require_teacher)):
 @router.post("/materials/ai-questions", response_model=AiQuestionsResponse)
 async def ai_questions(input: MaterialSaveInput, _: dict = Depends(require_teacher)):
     system = (
-        "Anda penyusun soal KKA untuk siswa Kelas 10 TKJ, khusus materi Berpikir Komputasional "
-        "(dekomposisi, pengenalan pola, abstraksi, algoritma) dengan konteks TKJ/jaringan. "
-        "Jika bahan di luar topik itu, tetap buat soal hanya tentang Berpikir Komputasional. "
+        "Anda penyusun soal KKA untuk siswa Kelas 10 TKJ. Setiap soal, pilihan, dan kunci jawaban WAJIB diambil dari "
+        "TEKS SUMBER BAB 1 Berpikir Komputasional di bawah (utamakan sub-bab yang paling sesuai dengan judul/isi bagian). "
+        "Jangan membuat soal tentang fakta, istilah, contoh, atau topik yang tidak tertulis di teks sumber. "
+        "Jika isi bagian dari guru di luar Bab 1, abaikan diam-diam dan tetap buat soal hanya dari teks sumber Bab 1; "
+        "jangan menulis permintaan maaf, catatan, atau penjelasan di dalam teks soal. "
         "Balas HANYA JSON array tanpa teks lain."
     )
     prompt = (

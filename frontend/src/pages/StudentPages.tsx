@@ -16,7 +16,8 @@ function tileTone(done: boolean, isNext: boolean) {
   return "bg-slate-200 text-slate-700";
 }
 
-function MaterialAction({ material, done, isNext, score, started, onOpen }: { material: Material; done: boolean; isNext: boolean; score: number | undefined; started: boolean; onOpen: (m: Material) => void }) {
+function MaterialAction({ material, done, isNext, locked, score, started, onOpen }: { material: Material; done: boolean; isNext: boolean; locked: boolean; score: number | undefined; started: boolean; onOpen: (m: Material) => void }) {
+  if (locked) return <span data-testid={`material-status-${material.id}`} className="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700">Terkunci · selesaikan semua sub-bab</span>;
   if (done) {
     const label = score !== undefined ? `Selesai · nilai ${score}` : "Selesai dibaca";
     return <span data-testid={`material-status-${material.id}`} className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800">{label}</span>;
@@ -48,19 +49,21 @@ function useLearning() {
 
 function MaterialList({ materials, progress, onOpen, showSummary = false }: { materials: Material[]; progress: Progress; onOpen: (m: Material) => void; showSummary?: boolean }) {
   const nextId = materials.find((m) => !progress.completed_material_ids.includes(m.id))?.id;
+  const finalLocked = materials.some((m) => !m.is_final && !progress.completed_material_ids.includes(m.id));
   return (
     <div data-testid="material-list" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
       {materials.map((m) => {
         const done = progress.completed_material_ids.includes(m.id); const score = progress.quiz_scores[m.id]; const isNext = m.id === nextId;
+        const locked = m.is_final && finalLocked;
         const tile = tileTone(done, isNext);
         return (
-          <div data-testid={`material-row-${m.id}`} key={m.id} onClick={() => onOpen(m)} className="flex cursor-pointer flex-wrap items-center gap-3.5 border-b border-slate-200 px-5 py-4 transition-colors last:border-0 hover:bg-slate-50 sm:px-6">
+          <div data-testid={`material-row-${m.id}`} key={m.id} onClick={() => { if (!locked) onOpen(m); }} className={`flex ${locked ? "cursor-not-allowed opacity-70" : "cursor-pointer"} flex-wrap items-center gap-3.5 border-b border-slate-200 px-5 py-4 transition-colors last:border-0 hover:bg-slate-50 sm:px-6`}>
             <span data-testid={`material-number-${m.id}`} className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] font-extrabold ${tile}`}>{m.order}</span>
             <div className="min-w-[180px] flex-1">
               <p data-testid={`material-title-${m.id}`} className="text-[15px] font-bold">{m.title}</p>
               {showSummary && <p className="mt-0.5 text-sm text-slate-600">{m.summary}</p>}
             </div>
-            <MaterialAction material={m} done={done} isNext={isNext} score={score} started={progress.completed_count > 0} onOpen={onOpen} />
+            <MaterialAction material={m} done={done} isNext={isNext} locked={locked} score={score} started={progress.completed_count > 0} onOpen={onOpen} />
           </div>
         );
       })}

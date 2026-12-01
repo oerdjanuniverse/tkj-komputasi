@@ -202,8 +202,9 @@ async def list_materials(_: dict = Depends(require_teacher)):
 
 @router.post("/materials", response_model=TeacherMaterial)
 async def create_material(input: MaterialSaveInput, _: dict = Depends(require_teacher)):
-    last = await db.materials.find(ACTIVE).sort("order", -1).to_list(1)
-    order = (last[0]["order"] + 1) if last else 1
+    # New sections go before the final Bab 1 test, which always stays last.
+    order = await db.materials.count_documents({**ACTIVE, "final": {"$ne": True}}) + 1
+    await db.materials.update_many({**ACTIVE, "final": True}, {"$set": {"order": order + 1, "eyebrow": f"BAGIAN {order + 1:02d}"}})
     doc = {"id": str(uuid.uuid4()), "order": order, "eyebrow": f"BAGIAN {order:02d}", "title": input.title.strip(), "summary": auto_summary(input.summary, input.content),
            "content": input.content.strip(), "quiz_questions": clean_questions(input.quiz_questions), "active": True, "created_at": datetime.now(timezone.utc)}
     await db.materials.insert_one(doc)

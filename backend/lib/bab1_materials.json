@@ -100,6 +100,18 @@
         ],
         "correct_index": 3,
         "level": "C3"
+      },
+      {
+        "id": "q4",
+        "level": "C3",
+        "correct_index": 1,
+        "prompt": "Pada aktivitas BK-K10-04 tentang Dela, pertanyaan \"Apakah penurunan nilai Dela terjadi setelah adanya perubahan rutinitas atau kebiasaan tertentu?\" termasuk ke dalam langkah ...",
+        "options": [
+          "Dekomposisi",
+          "Mencari pola",
+          "Mengevaluasi pendekatan",
+          "Mempertimbangkan berbagai perspektif"
+        ]
       }
     ],
     "summary": "Apakah kamu mempunyai kebiasaan memiliki rasa ingin tahu yang tinggi? Selalu bertanya\n“mengapa” dan “bagaimana” untuk memahami lebih dalam suatu konsep atau ..."
@@ -221,5 +233,136 @@
       }
     ],
     "summary": "Berpikir komputasional dapat diintegrasikan dengan kecerdasan artifisial\n(KA) untuk menghasilkan solusi yang efisien."
+  },
+  {
+    "id": "bab1-uji-akhir",
+    "order": 5,
+    "eyebrow": "BAGIAN 05",
+    "final": true,
+    "title": "Uji Kompetensi Akhir Bab 1",
+    "summary": "Uji pemahamanmu terhadap seluruh sub-bab A–D Bab 1 Berpikir Komputasional.",
+    "content": "Uji Kompetensi Akhir ini mencakup seluruh materi Bab 1 Berpikir Komputasional:\n- A. Penerapan Berpikir Komputasional dalam Penyelesaian Masalah Sehari-hari\n- B. Analisis Masalah\n- C. Simulasi Penyelesaian Masalah dengan Berpikir Komputasional\n- D. Integrasi Menggunakan Kecerdasan Artifisial dalam Berpikir Komputasional\n\nKerjakan 10 soal pilihan ganda berikut. Semua soal disusun dari isi buku KKA Kelas X Bab 1. Jika ragu, baca kembali sub-bab terkait sebelum mengirim jawaban.",
+    "quiz_questions": [
+      {
+        "id": "ua1",
+        "level": "C1",
+        "correct_index": 2,
+        "prompt": "Menurut Tabel 1.1, manakah yang merupakan contoh masalah kompleks?",
+        "options": [
+          "Printer tidak aktif.",
+          "Lampu kelas padam karena saklar mati.",
+          "Sistem pencatatan kehadiran peserta didik yang tidak efektif.",
+          "Pulpen tertinggal di rumah."
+        ]
+      },
+      {
+        "id": "ua2",
+        "level": "C2",
+        "correct_index": 0,
+        "prompt": "Menurut Tabel 1.1, ciri solusi untuk masalah kompleks adalah ...",
+        "options": [
+          "Solusinya perlu uji coba dan evaluasi.",
+          "Solusinya dapat langsung dipraktikkan.",
+          "Dapat diselesaikan dengan langkah langsung.",
+          "Penyebabnya jelas dan tunggal."
+        ]
+      },
+      {
+        "id": "ua3",
+        "level": "C3",
+        "correct_index": 3,
+        "prompt": "Dalam contoh metode \"5 Whys\" pada kantin sekolah, akar masalah yang ditemukan pada pertanyaan kelima adalah ...",
+        "options": [
+          "Pelayanan di kantin lambat.",
+          "Hanya ada satu petugas yang melayani.",
+          "Petugas lainnya sedang menyiapkan makanan di dapur.",
+          "Pengelola kantin belum mendapatkan pelatihan manajemen pelayanan."
+        ]
+      },
+      {
+        "id": "ua4",
+        "level": "C2",
+        "correct_index": 1,
+        "prompt": "Menurut sub-bab Analisis Masalah, salah satu manfaat berpikir kritis adalah kemampuan untuk ...",
+        "options": [
+          "Menghafal semua materi pelajaran dengan cepat.",
+          "Menganalisis informasi secara objektif, mengidentifikasi bias, dan membuat keputusan yang tepat.",
+          "Menyelesaikan masalah tanpa perlu mengumpulkan informasi.",
+          "Menggunakan komputer untuk semua pekerjaan."
+        ]
+      },
+      {
+        "id": "ua5",
+        "level": "C3",
+        "correct_index": 2,
+        "prompt": "Pada aktivitas Dela, pertanyaan \"Dari berbagai kemungkinan yang ada, apa penyebab utama Dela mengalami kesulitan belajar dan kehilangan fokus?\" bertujuan untuk ...",
+        "options": [
+          "Dekomposisi",
+          "Mencari pola",
+          "Mengidentifikasi akar masalah",
+          "Mengevaluasi pendekatan"
+        ]
+      },
+      {
+        "id": "ua6",
+        "level": "C2",
+        "correct_index": 0,
+        "prompt": "Pada simulasi menentukan rute tercepat ke sekolah, dalam model graf rumah, sekolah, dan persimpangan direpresentasikan sebagai ...",
+        "options": [
+          "Node (titik)",
+          "Edge (sisi)",
+          "Weight (bobot)",
+          "Time series"
+        ]
+      },
+      {
+        "id": "ua7",
+        "level": "C2",
+        "correct_index": 3,
+        "prompt": "Menurut sub-bab C, Algoritma A* (A-Star) berbeda dari Dijkstra karena ...",
+        "options": [
+          "Hanya bisa dipakai untuk jalan kecil.",
+          "Tidak memerlukan data jarak atau waktu.",
+          "Mencari semua kemungkinan rute tanpa menghitung panjangnya.",
+          "Lebih cepat karena memperkirakan arah tujuan."
+        ]
+      },
+      {
+        "id": "ua8",
+        "level": "C3",
+        "correct_index": 1,
+        "prompt": "Pada langkah simulasi rute, jika ada 2 rute dengan waktu tempuh yang sama, yang sebaiknya dipilih adalah ...",
+        "options": [
+          "Rute yang paling jauh agar lebih santai.",
+          "Rute yang paling stabil atau aman.",
+          "Rute yang paling banyak persimpangannya.",
+          "Rute yang dipilih secara acak."
+        ]
+      },
+      {
+        "id": "ua9",
+        "level": "C2",
+        "correct_index": 2,
+        "prompt": "Dalam integrasi kecerdasan artifisial, memanfaatkan sensor IoT pada lampu lalu lintas atau kamera CCTV untuk mendeteksi kepadatan kendaraan termasuk kategori ...",
+        "options": [
+          "Reasoning",
+          "Learning",
+          "Perception (sensory)",
+          "Data representation"
+        ]
+      },
+      {
+        "id": "ua10",
+        "level": "C3",
+        "correct_index": 0,
+        "prompt": "Sistem KA belajar bahwa jalan arteri utama sering macet pukul 06.30 WIB berdasarkan data historis, lalu merekomendasikan rute alternatif melalui jalan lingkungan. Contoh ini termasuk kategori ...",
+        "options": [
+          "Learning",
+          "Perception (sensory)",
+          "Data representation",
+          "Reasoning"
+        ]
+      }
+    ]
   }
 ]

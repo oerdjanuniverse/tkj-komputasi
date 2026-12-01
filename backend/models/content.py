@@ -121,6 +121,7 @@ class MaterialResponse(BaseModel):
     summary: str
     content: str
     quiz_questions: list[QuizQuestion]
+    is_final: bool = False
 
 
 class ProgressResponse(BaseModel):

@@ -18,11 +18,22 @@ def material_response(material: dict) -> MaterialResponse:
     return MaterialResponse(
         id=material["id"], order=material["order"], title=material["title"], eyebrow=material.get("eyebrow", ""),
         summary=material.get("summary", ""), content=material.get("content", ""), quiz_questions=questions,
+        is_final=bool(material.get("final")),
     )
 
 
 async def active_material_ids() -> list[str]:
     return [m["id"] for m in await db.materials.find(ACTIVE, {"id": 1}).sort("order", 1).to_list(100)]
+
+
+async def ensure_unlocked(material: dict, progress: dict) -> None:
+    """The final Bab 1 test opens only after every other active section is completed."""
+    if not material.get("final"):
+        return
+    others = await db.materials.find({**ACTIVE, "final": {"$ne": True}}, {"id": 1}).to_list(100)
+    done = set(progress.get("completed_material_ids", []))
+    if any(m["id"] not in done for m in others):
+        raise HTTPException(status_code=403, detail="Selesaikan semua sub-bab terlebih dahulu sebelum Uji Kompetensi Akhir")
 
 
 async def get_or_create_progress(user_id: str) -> dict:
@@ -67,6 +78,7 @@ async def complete_material(material_id: str, user: dict = Depends(require_user)
     if not material:
         raise HTTPException(status_code=404, detail="Materi tidak ditemukan")
     progress = await get_or_create_progress(user["id"])
+    await ensure_unlocked(material, progress)
     completed = list(dict.fromkeys([*progress.get("completed_material_ids", []), material_id]))
     now = datetime.now(timezone.utc)
     if material_id not in progress.get("completed_material_ids", []):
@@ -81,10 +93,11 @@ async def submit_quiz(input: QuizSubmitInput, user: dict = Depends(require_user)
     material = await db.materials.find_one({"id": input.material_id, **ACTIVE})
     if not material:
         raise HTTPException(status_code=404, detail="Materi tidak ditemukan")
+    progress = await get_or_create_progress(user["id"])
+    await ensure_unlocked(material, progress)
     questions = material.get("quiz_questions", [])
     correct = sum(1 for q in questions if input.answers.get(q["id"]) == q["correct_index"])
     score = round(correct / len(questions) * 100) if questions else 0
-    progress = await get_or_create_progress(user["id"])
     completed = list(dict.fromkeys([*progress.get("completed_material_ids", []), input.material_id]))
     scores = dict(progress.get("quiz_scores", {}))
     scores[input.material_id] = max(score, scores.get(input.material_id, 0))

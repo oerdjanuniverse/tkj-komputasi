@@ -125,6 +125,7 @@ export interface Material {
   summary: string;
   content: string;
   quiz_questions: MaterialQuestion[];
+  is_final: boolean;
 }
 
 export interface Progress {

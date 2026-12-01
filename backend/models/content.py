@@ -96,6 +96,7 @@ class RecapRow(BaseModel):
     class_name: str | None = None
     scores: dict[str, int]
     average: int | None = None
+    final_score: int | None = None
 
 
 class RecapAttempt(BaseModel):
@@ -111,6 +112,7 @@ class Recap(BaseModel):
     materials: list[RecapMaterial]
     rows: list[RecapRow]
     attempts: list[RecapAttempt]
+    final: RecapMaterial | None = None
 
 
 class MaterialResponse(BaseModel):

@@ -113,10 +113,12 @@ def student_filter(class_name: str) -> dict:
     return query
 
 
-def recap_row(student: dict, progress: dict, material_ids: set[str]) -> RecapRow:
-    scores = {k: v for k, v in progress.get("quiz_scores", {}).items() if k in material_ids}
+def recap_row(student: dict, progress: dict, material_ids: set[str], final_id: str | None) -> RecapRow:
+    """Average covers the sub-bab exercises only; the final Bab 1 test is reported in its own column."""
+    all_scores = progress.get("quiz_scores", {})
+    scores = {k: v for k, v in all_scores.items() if k in material_ids}
     return RecapRow(id=student["id"], display_name=student["display_name"], class_name=student.get("class_name"),
-                    scores=scores, average=mean(list(scores.values())))
+                    scores=scores, average=mean(list(scores.values())), final_score=all_scores.get(final_id) if final_id else None)
 
 
 async def recap_attempts(students: list[dict]) -> list[RecapAttempt]:
@@ -132,15 +134,19 @@ async def recap_attempts(students: list[dict]) -> list[RecapAttempt]:
 
 
 async def build_recap(class_name: str) -> Recap:
-    materials = await materials_active()
+    active = await materials_active()
+    materials = [m for m in active if not m.get("final")]
+    final = next((m for m in active if m.get("final")), None)
     ids = {m["id"] for m in materials}
+    final_id = final["id"] if final else None
     students = await db.users.find(student_filter(class_name)).sort([("class_name", 1), ("display_name", 1)]).to_list(2000)
     sid = [s["id"] for s in students]
     progress = {p["user_id"]: p for p in await db.progress.find({"user_id": {"$in": sid}}).to_list(2000)} if sid else {}
     return Recap(
         materials=[RecapMaterial(id=m["id"], order=m["order"], title=m["title"]) for m in materials],
-        rows=[recap_row(s, progress.get(s["id"], {}), ids) for s in students],
+        rows=[recap_row(s, progress.get(s["id"], {}), ids, final_id) for s in students],
         attempts=await recap_attempts(students),
+        final=RecapMaterial(id=final["id"], order=final["order"], title=final["title"]) if final else None,
     )
 
 
@@ -155,9 +161,10 @@ async def recap_xlsx(class_name: str = "all", _: dict = Depends(require_teacher)
     wb = Workbook()
     best = wb.active
     best.title = "Nilai terbaik"
-    best.append(["Siswa", "Kelas", *[f"Bagian {i + 1}" for i in range(len(data.materials))], "Rata-rata"])
+    best.append(["Siswa", "Kelas", *[f"Bagian {m.order}" for m in data.materials], "Rata-rata", *([data.final.title] if data.final else [])])
     for r in data.rows:
-        best.append([r.display_name, r.class_name or "", *[r.scores.get(m.id, "-") for m in data.materials], r.average if r.average is not None else "-"])
+        final_cell = [r.final_score if r.final_score is not None else "-"] if data.final else []
+        best.append([r.display_name, r.class_name or "", *[r.scores.get(m.id, "-") for m in data.materials], r.average if r.average is not None else "-", *final_cell])
     attempts = wb.create_sheet("Semua percobaan")
     attempts.append(["Waktu (UTC)", "Siswa", "Kelas", "Bagian", "Nilai"])
     for a in data.attempts:

@@ -345,13 +345,13 @@ export function TeacherRecap({ initialClass }: { initialClass: string | null }) 
   const selected = klass || names[0] || "all";
   const [view, setView] = useState<"best" | "attempts">("best");
   const { data, isError } = useQuery({ queryKey: ["teacher-recap", selected], queryFn: () => apiGet<Recap>(`/teacher/recap?class_name=${encodeURIComponent(selected)}`), retry: false, enabled: !classes.isPending });
-  const recap = isError || !data ? { materials: [], rows: [], attempts: [] } : data;
+  const recap = isError || !data ? { materials: [], rows: [], attempts: [], final: null } : data;
   const pill = (active: boolean) => `h-10 rounded-full border px-4 text-sm font-bold transition-colors ${active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"}`;
   const viewPill = (active: boolean) => `h-10 rounded-full border px-4 text-sm font-bold transition-colors ${active ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"}`;
   const both = selected === "all";
   return (
     <>
-      <PageHeader title="Rekap Nilai" copy="Nilai terbaik setiap siswa pada tiap bagian materi, dipisah per kelas.">
+      <PageHeader title="Rekap Nilai" copy="Nilai terbaik setiap siswa pada tiap sub-bab dan Uji Kompetensi Akhir, dipisah per kelas.">
         <a data-testid="recap-export-button" href={`/api/teacher/recap.xlsx?class_name=${encodeURIComponent(selected)}`} className="flex h-11 items-center rounded-xl bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700">Unduh rekap Excel (.xlsx)</a>
       </PageHeader>
       <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -366,16 +366,17 @@ export function TeacherRecap({ initialClass }: { initialClass: string | null }) 
         <div className="overflow-x-auto">
           {view === "best" ? (
             <table data-testid="recap-best-table" className="w-full min-w-[760px] text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-slate-700"><tr><th className="px-5 py-3.5">Siswa</th>{both && <th className="px-5 py-3.5">Kelas</th>}{recap.materials.map((m) => <th key={m.id} title={m.title} className="px-5 py-3.5">Bagian {m.order}</th>)}<th className="px-5 py-3.5">Rata-rata</th></tr></thead>
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-700"><tr><th className="px-5 py-3.5">Siswa</th>{both && <th className="px-5 py-3.5">Kelas</th>}{recap.materials.map((m) => <th key={m.id} title={m.title} className="px-5 py-3.5">Bagian {m.order}</th>)}<th className="px-5 py-3.5">Rata-rata</th>{recap.final && <th data-testid="recap-final-header" title={recap.final.title} className="border-l border-blue-200 bg-blue-50 px-5 py-3.5 text-blue-800">Uji Akhir</th>}</tr></thead>
               <tbody>
                 {recap.rows.map((r) => (
                   <tr data-testid={`recap-row-${r.id}`} key={r.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-5 py-3 font-bold">{r.display_name}</td>{both && <td className="px-5 py-3 text-slate-600">{r.class_name}</td>}
                     {recap.materials.map((m) => <td key={m.id} className="px-5 py-3">{dash(r.scores[m.id])}</td>)}
                     <td className="px-5 py-3 font-extrabold">{dash(r.average)}</td>
+                    {recap.final && <td data-testid={`recap-final-score-${r.id}`} className="border-l border-blue-100 bg-blue-50/60 px-5 py-3 font-extrabold text-blue-800">{dash(r.final_score)}</td>}
                   </tr>
                 ))}
-                {recap.rows.length === 0 && <tr><td data-testid="recap-empty" colSpan={recap.materials.length + 3} className="px-5 py-10 text-center text-slate-500">Belum ada siswa.</td></tr>}
+                {recap.rows.length === 0 && <tr><td data-testid="recap-empty" colSpan={recap.materials.length + (recap.final ? 4 : 3)} className="px-5 py-10 text-center text-slate-500">Belum ada siswa.</td></tr>}
               </tbody>
             </table>
           ) : (

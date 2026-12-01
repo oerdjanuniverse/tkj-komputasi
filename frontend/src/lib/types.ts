@@ -100,6 +100,7 @@ export interface RecapRow {
   class_name: string | null;
   scores: Record<string, number>;
   average: number | null;
+  final_score: number | null;
 }
 
 export interface RecapAttempt {
@@ -115,6 +116,7 @@ export interface Recap {
   materials: RecapMaterial[];
   rows: RecapRow[];
   attempts: RecapAttempt[];
+  final: RecapMaterial | null;
 }
 
 export interface Material {

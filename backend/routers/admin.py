@@ -183,12 +183,16 @@ async def validate_rows(role: str, raw: list[dict]) -> list[ImportRow]:
 IMPORT_COLUMNS = {"nama": "display_name", "username": "username", "password_awal": "password", "kelas": "class_name"}
 
 
-def read_sheet(content: bytes) -> list[tuple]:
+def load_sheet_rows(content: bytes) -> list[tuple]:
     try:
         ws = load_workbook(io.BytesIO(content), read_only=True, data_only=True).active
-        rows = list(ws.iter_rows(values_only=True))
+        return list(ws.iter_rows(values_only=True))
     except Exception:
         raise HTTPException(status_code=400, detail="Berkas bukan Excel .xlsx yang valid")
+
+
+def read_sheet(content: bytes) -> list[tuple]:
+    rows = load_sheet_rows(content)
     if not rows:
         raise HTTPException(status_code=400, detail="Berkas kosong")
     return rows

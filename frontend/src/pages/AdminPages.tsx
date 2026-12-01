@@ -168,35 +168,96 @@ function Modal({ title, onClose, children, testId }: { title: string; onClose: (
   );
 }
 
+const userPill = (active: boolean) => `h-10 rounded-full border px-4 text-sm font-bold transition-colors ${active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"}`;
+type Role2 = "student" | "teacher";
+
+function UsersTable({ rows, tab, onReset, onDelete }: { rows: AdminUser[]; tab: Role2; onReset: (u: AdminUser) => void; onDelete: (u: AdminUser) => void }) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto">
+        <table data-testid="users-table" className="w-full min-w-[640px] text-left text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-slate-700"><tr><th className="px-5 py-3.5">Nama</th><th className="px-5 py-3.5">Username</th><th className="px-5 py-3.5">{tab === "student" ? "Kelas" : "Peran"}</th><th className="px-5 py-3.5">Aksi</th></tr></thead>
+          <tbody>
+            {rows.map((u) => (
+              <tr data-testid={`user-row-${u.username}`} key={u.id} className="border-b border-slate-100 last:border-0">
+                <td className="px-5 py-3 font-bold">{u.display_name}</td>
+                <td className="px-5 py-3 text-slate-600">{u.username}</td>
+                <td className="px-5 py-3"><span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800">{u.class_name ?? "Guru"}</span></td>
+                <td className="px-5 py-3">
+                  <button data-testid={`user-reset-${u.username}`} onClick={() => onReset(u)} className="mr-4 font-bold text-blue-700">Atur ulang password</button>
+                  <button data-testid={`user-delete-${u.username}`} onClick={() => { if (window.confirm(`Hapus akun ${u.display_name}?`)) onDelete(u); }} className="font-bold text-red-700">Hapus</button>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td data-testid="users-empty" colSpan={4} className="px-5 py-10 text-center text-slate-500">Belum ada akun pada filter ini.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function AddUserModal({ initialRole, classes, onClose, onCreated }: { initialRole: Role2; classes: ClassRow[]; onClose: () => void; onCreated: () => void }) {
+  const [form, setForm] = useState({ display_name: "", username: "", password: "", role: initialRole, class_name: "" });
+  const create = useMutation({
+    mutationFn: () => apiPost<AdminUser>("/admin/users", { ...form, class_name: form.role === "student" ? form.class_name || classes[0]?.name : null }),
+    onSuccess: () => { onCreated(); toast.success("Akun berhasil dibuat"); },
+  });
+  const canSubmit = !!form.display_name && form.username.length >= 3 && form.password.length >= 6 && !create.isPending;
+  return (
+    <Modal testId="add-user-modal" title="Tambah akun satuan" onClose={onClose}>
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          {(["student", "teacher"] as const).map((r) => <button data-testid={`add-user-role-${r}`} key={r} onClick={() => setForm({ ...form, role: r })} className={`h-10 rounded-xl border text-sm font-bold ${form.role === r ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-600"}`}>{r === "student" ? "Siswa" : "Guru"}</button>)}
+        </div>
+        <Input data-testid="add-user-name" placeholder="Nama lengkap" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
+        <Input data-testid="add-user-username" placeholder="Username (huruf kecil, angka, _)" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+        <Input data-testid="add-user-password" type="password" placeholder="Password awal (min. 6 karakter)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+        {form.role === "student" && (
+          <select data-testid="add-user-class" value={form.class_name || classes[0]?.name || ""} onChange={(e) => setForm({ ...form, class_name: e.target.value })} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm">
+            {classes.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+          </select>
+        )}
+        {create.isError && <p data-testid="add-user-error" className="text-sm font-semibold text-red-600">{errorText(create.error)}</p>}
+        <Button data-testid="add-user-submit" disabled={!canSubmit} onClick={() => create.mutate()} className="h-11 w-full rounded-xl bg-blue-600 font-bold">Buat akun</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function ResetPasswordModal({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+  const [newPass, setNewPass] = useState("");
+  const reset = useMutation({
+    mutationFn: () => apiPost<MessageResponse>(`/admin/users/${user.id}/reset-password`, { new_password: newPass }),
+    onSuccess: () => { onClose(); toast.success("Password berhasil diatur ulang"); },
+  });
+  return (
+    <Modal testId="reset-password-modal" title="Atur ulang password" onClose={onClose}>
+      <p className="mb-3 text-sm text-slate-600">Akun: <b>{user.display_name}</b> (@{user.username})</p>
+      <Input data-testid="reset-password-input" type="password" placeholder="Password baru (min. 6 karakter)" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+      {reset.isError && <p data-testid="reset-password-error" className="mt-2 text-sm font-semibold text-red-600">{errorText(reset.error)}</p>}
+      <Button data-testid="reset-password-submit" disabled={newPass.length < 6 || reset.isPending} onClick={() => reset.mutate()} className="mt-4 h-11 w-full rounded-xl bg-blue-600 font-bold">Simpan password baru</Button>
+    </Modal>
+  );
+}
+
 export function AdminUsers({ initialClass, openAdd }: { initialClass: string | null; openAdd: boolean }) {
   const qc = useQueryClient();
   const { data: users = [] } = useQuery({ queryKey: ["admin-users"], queryFn: () => apiGet<AdminUser[]>("/admin/users"), retry: false });
   const { data: classes = [] } = useClasses();
-  const [tab, setTab] = useState<"student" | "teacher">("student");
+  const [tab, setTab] = useState<Role2>("student");
   const [klass, setKlass] = useState<string>(initialClass ?? "Semua");
   const [addOpen, setAddOpen] = useState(openAdd);
   const [resetUser, setResetUser] = useState<AdminUser | null>(null);
-  const [newPass, setNewPass] = useState("");
-  const [form, setForm] = useState({ display_name: "", username: "", password: "", role: "student" as "student" | "teacher", class_name: "" });
   const refresh = () => ["admin-users", "admin-overview", "admin-classes"].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
   const students = users.filter((u) => u.role === "student");
   const teachers = users.filter((u) => u.role === "teacher");
-  const rows = (tab === "student" ? students : teachers).filter((u) => tab === "teacher" || klass === "Semua" || u.class_name === klass);
-
-  const create = useMutation({
-    mutationFn: () => apiPost<AdminUser>("/admin/users", { ...form, class_name: form.role === "student" ? form.class_name || classes[0]?.name : null }),
-    onSuccess: () => { refresh(); setAddOpen(false); setForm({ display_name: "", username: "", password: "", role: "student", class_name: "" }); toast.success("Akun berhasil dibuat"); },
-  });
-  const reset = useMutation({
-    mutationFn: () => apiPost<MessageResponse>(`/admin/users/${resetUser?.id}/reset-password`, { new_password: newPass }),
-    onSuccess: () => { setResetUser(null); setNewPass(""); toast.success("Password berhasil diatur ulang"); },
-  });
+  const rows = tab === "teacher" ? teachers : students.filter((u) => klass === "Semua" || u.class_name === klass);
   const remove = useMutation({
     mutationFn: (id: string) => apiDelete<MessageResponse>(`/admin/users/${id}`),
     onSuccess: () => { refresh(); toast.success("Akun dihapus"); },
     onError: (e) => toast.error(errorText(e)),
   });
-  const pill = (active: boolean) => `h-10 rounded-full border px-4 text-sm font-bold transition-colors ${active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"}`;
 
   return (
     <>
@@ -204,70 +265,24 @@ export function AdminUsers({ initialClass, openAdd }: { initialClass: string | n
         <div className="flex flex-wrap gap-2">
           <a data-testid="users-template-button" href={`/api/admin/import/template?role=${tab}`} className="flex h-11 items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold hover:bg-slate-50">Unduh templat Excel</a>
           <Link data-testid="users-import-button" to={`/app/import?role=${tab}`} className="flex h-11 items-center rounded-xl bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700">Impor dari Excel</Link>
-          <button data-testid="users-add-button" onClick={() => { setForm({ ...form, role: tab }); setAddOpen(true); }} className="h-11 rounded-xl border border-blue-600 bg-blue-50 px-4 text-sm font-bold text-blue-700 hover:bg-blue-100">Tambah satuan</button>
+          <button data-testid="users-add-button" onClick={() => setAddOpen(true)} className="h-11 rounded-xl border border-blue-600 bg-blue-50 px-4 text-sm font-bold text-blue-700 hover:bg-blue-100">Tambah satuan</button>
         </div>
       </PageHeader>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
-          <button data-testid="users-tab-student" className={pill(tab === "student")} onClick={() => setTab("student")}>Siswa ({students.length})</button>
-          <button data-testid="users-tab-teacher" className={pill(tab === "teacher")} onClick={() => setTab("teacher")}>Guru ({teachers.length})</button>
+          <button data-testid="users-tab-student" className={userPill(tab === "student")} onClick={() => setTab("student")}>Siswa ({students.length})</button>
+          <button data-testid="users-tab-teacher" className={userPill(tab === "teacher")} onClick={() => setTab("teacher")}>Guru ({teachers.length})</button>
         </div>
         {tab === "student" && (
           <div data-testid="users-class-filter" className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-slate-600">Kelas</span>
-            {["Semua", ...classes.map((c) => c.name)].map((k) => <button data-testid={`users-filter-${slug(k)}`} key={k} className={pill(klass === k)} onClick={() => setKlass(k)}>{k}</button>)}
+            {["Semua", ...classes.map((c) => c.name)].map((k) => <button data-testid={`users-filter-${slug(k)}`} key={k} className={userPill(klass === k)} onClick={() => setKlass(k)}>{k}</button>)}
           </div>
         )}
       </div>
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="overflow-x-auto">
-          <table data-testid="users-table" className="w-full min-w-[640px] text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-700"><tr><th className="px-5 py-3.5">Nama</th><th className="px-5 py-3.5">Username</th><th className="px-5 py-3.5">{tab === "student" ? "Kelas" : "Peran"}</th><th className="px-5 py-3.5">Aksi</th></tr></thead>
-            <tbody>
-              {rows.map((u) => (
-                <tr data-testid={`user-row-${u.username}`} key={u.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-5 py-3 font-bold">{u.display_name}</td>
-                  <td className="px-5 py-3 text-slate-600">{u.username}</td>
-                  <td className="px-5 py-3"><span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800">{u.class_name ?? "Guru"}</span></td>
-                  <td className="px-5 py-3">
-                    <button data-testid={`user-reset-${u.username}`} onClick={() => setResetUser(u)} className="mr-4 font-bold text-blue-700">Atur ulang password</button>
-                    <button data-testid={`user-delete-${u.username}`} onClick={() => { if (window.confirm(`Hapus akun ${u.display_name}?`)) remove.mutate(u.id); }} className="font-bold text-red-700">Hapus</button>
-                  </td>
-                </tr>
-              ))}
-              {rows.length === 0 && <tr><td data-testid="users-empty" colSpan={4} className="px-5 py-10 text-center text-slate-500">Belum ada akun pada filter ini.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {addOpen && (
-        <Modal testId="add-user-modal" title="Tambah akun satuan" onClose={() => setAddOpen(false)}>
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              {(["student", "teacher"] as const).map((r) => <button data-testid={`add-user-role-${r}`} key={r} onClick={() => setForm({ ...form, role: r })} className={`h-10 rounded-xl border text-sm font-bold ${form.role === r ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 text-slate-600"}`}>{r === "student" ? "Siswa" : "Guru"}</button>)}
-            </div>
-            <Input data-testid="add-user-name" placeholder="Nama lengkap" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
-            <Input data-testid="add-user-username" placeholder="Username (huruf kecil, angka, _)" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
-            <Input data-testid="add-user-password" type="password" placeholder="Password awal (min. 6 karakter)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-            {form.role === "student" && (
-              <select data-testid="add-user-class" value={form.class_name || classes[0]?.name || ""} onChange={(e) => setForm({ ...form, class_name: e.target.value })} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm">
-                {classes.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
-              </select>
-            )}
-            {create.isError && <p data-testid="add-user-error" className="text-sm font-semibold text-red-600">{errorText(create.error)}</p>}
-            <Button data-testid="add-user-submit" disabled={!form.display_name || form.username.length < 3 || form.password.length < 6 || create.isPending} onClick={() => create.mutate()} className="h-11 w-full rounded-xl bg-blue-600 font-bold">Buat akun</Button>
-          </div>
-        </Modal>
-      )}
-      {resetUser && (
-        <Modal testId="reset-password-modal" title={`Atur ulang password`} onClose={() => setResetUser(null)}>
-          <p className="mb-3 text-sm text-slate-600">Akun: <b>{resetUser.display_name}</b> (@{resetUser.username})</p>
-          <Input data-testid="reset-password-input" type="password" placeholder="Password baru (min. 6 karakter)" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
-          {reset.isError && <p data-testid="reset-password-error" className="mt-2 text-sm font-semibold text-red-600">{errorText(reset.error)}</p>}
-          <Button data-testid="reset-password-submit" disabled={newPass.length < 6 || reset.isPending} onClick={() => reset.mutate()} className="mt-4 h-11 w-full rounded-xl bg-blue-600 font-bold">Simpan password baru</Button>
-        </Modal>
-      )}
+      <UsersTable rows={rows} tab={tab} onReset={setResetUser} onDelete={(u) => remove.mutate(u.id)} />
+      {addOpen && <AddUserModal initialRole={tab} classes={classes} onClose={() => setAddOpen(false)} onCreated={() => { refresh(); setAddOpen(false); }} />}
+      {resetUser && <ResetPasswordModal user={resetUser} onClose={() => setResetUser(null)} />}
     </>
   );
 }

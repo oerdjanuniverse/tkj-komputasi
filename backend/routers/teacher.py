@@ -10,7 +10,7 @@ from openpyxl import Workbook
 from pypdf import PdfReader
 
 from emergentintegrations.llm.chat import StreamDone, TextDelta, UserMessage
-from lib.llm import friendly_llm_error, gemini_chat, gemini_key
+from lib.llm import GROUNDING_RULES, friendly_llm_error, gemini_chat, gemini_key
 from lib.activity import aware
 from lib.auth import require_teacher
 from lib.db import db
@@ -34,7 +34,7 @@ async def materials_active() -> list[dict]:
 async def run_llm(system: str, prompt: str, tag: str) -> str:
     if not gemini_key():
         raise HTTPException(status_code=503, detail="API key Gemini belum diatur")
-    chat = gemini_chat(f"kka-{tag}-{uuid.uuid4()}", system)
+    chat = gemini_chat(f"kka-{tag}-{uuid.uuid4()}", system + "\n" + GROUNDING_RULES)
     parts: list[str] = []
     async for event in chat.stream_message(UserMessage(text=prompt)):
         if isinstance(event, TextDelta):
@@ -106,27 +106,42 @@ async def activities(_: dict = Depends(require_teacher)):
     return [Activity(id=a["id"], display_name=a["display_name"], class_name=a.get("class_name"), text=a["text"], created_at=aware(a["created_at"])) for a in items]
 
 
-async def build_recap(class_name: str) -> Recap:
-    materials = await materials_active()
-    ids = {m["id"] for m in materials}
+def student_filter(class_name: str) -> dict:
     query: dict = {"role": "student", "active": True}
     if class_name != "all":
         query["class_name"] = class_name
-    students = await db.users.find(query).sort([("class_name", 1), ("display_name", 1)]).to_list(2000)
+    return query
+
+
+def recap_row(student: dict, progress: dict, material_ids: set[str]) -> RecapRow:
+    scores = {k: v for k, v in progress.get("quiz_scores", {}).items() if k in material_ids}
+    return RecapRow(id=student["id"], display_name=student["display_name"], class_name=student.get("class_name"),
+                    scores=scores, average=mean(list(scores.values())))
+
+
+async def recap_attempts(students: list[dict]) -> list[RecapAttempt]:
+    if not students:
+        return []
+    by_id = {s["id"]: s for s in students}
+    cursor = db.quiz_attempts.find({"user_id": {"$in": list(by_id)}}).sort("created_at", -1)
+    return [
+        RecapAttempt(id=a["id"], display_name=by_id[a["user_id"]]["display_name"], class_name=by_id[a["user_id"]].get("class_name"),
+                     material_title=a["material_title"], score=a["score"], created_at=aware(a["created_at"]))
+        for a in await cursor.to_list(5000)
+    ]
+
+
+async def build_recap(class_name: str) -> Recap:
+    materials = await materials_active()
+    ids = {m["id"] for m in materials}
+    students = await db.users.find(student_filter(class_name)).sort([("class_name", 1), ("display_name", 1)]).to_list(2000)
     sid = [s["id"] for s in students]
     progress = {p["user_id"]: p for p in await db.progress.find({"user_id": {"$in": sid}}).to_list(2000)} if sid else {}
-    rows = []
-    for s in students:
-        scores = {k: v for k, v in progress.get(s["id"], {}).get("quiz_scores", {}).items() if k in ids}
-        rows.append(RecapRow(id=s["id"], display_name=s["display_name"], class_name=s.get("class_name"), scores=scores,
-                             average=round(sum(scores.values()) / len(scores)) if scores else None))
-    names = {s["id"]: s for s in students}
-    attempts = [
-        RecapAttempt(id=a["id"], display_name=names[a["user_id"]]["display_name"], class_name=names[a["user_id"]].get("class_name"),
-                     material_title=a["material_title"], score=a["score"], created_at=aware(a["created_at"]))
-        for a in await db.quiz_attempts.find({"user_id": {"$in": sid}}).sort("created_at", -1).to_list(5000)
-    ] if sid else []
-    return Recap(materials=[RecapMaterial(id=m["id"], order=m["order"], title=m["title"]) for m in materials], rows=rows, attempts=attempts)
+    return Recap(
+        materials=[RecapMaterial(id=m["id"], order=m["order"], title=m["title"]) for m in materials],
+        rows=[recap_row(s, progress.get(s["id"], {}), ids) for s in students],
+        attempts=await recap_attempts(students),
+    )
 
 
 @router.get("/recap", response_model=Recap)
@@ -230,13 +245,16 @@ async def ai_questions(input: MaterialSaveInput, _: dict = Depends(require_teach
         '[{"prompt": "...", "options": ["A","B","C","D"], "correct_index": 0, "level": "C2"}] '
         "level salah satu C1, C2, C3, C4. Variasikan posisi jawaban benar."
     )
+    return AiQuestionsResponse(questions=parse_ai_questions(await generate_or_502(system, prompt)))
+
+
+async def generate_or_502(system: str, prompt: str) -> str:
     try:
-        text = await run_llm(system, prompt, "questions")
+        return await run_llm(system, prompt, "questions")
     except HTTPException:
         raise  # 503 when the key is missing
     except Exception as exc:
         raise HTTPException(status_code=502, detail=friendly_llm_error(exc))
-    return AiQuestionsResponse(questions=parse_ai_questions(text))
 
 
 def parse_ai_questions(text: str) -> list[TeacherQuestionInput]:
@@ -273,6 +291,19 @@ def tidy_pdf_text(raw: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", "\n\n".join(paragraphs)).strip()
 
 
+def extract_pdf_text(data: bytes) -> tuple[str, int]:
+    """Returns (tidied text, page count); every failure becomes a 400 the teacher can act on."""
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            raise HTTPException(status_code=400, detail="PDF terkunci kata sandi. Buka kuncinya lalu unggah ulang.")
+        return tidy_pdf_text("\n\n".join(page.extract_text() or "" for page in reader.pages)), len(reader.pages)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="PDF tidak dapat dibaca. Coba simpan ulang PDF-nya lalu unggah lagi.")
+
+
 @router.post("/materials/pdf-text", response_model=PdfTextResponse)
 async def pdf_text(file: UploadFile = File(...), _: dict = Depends(require_teacher)):
     data = await file.read(MAX_PDF_BYTES + 1)
@@ -280,19 +311,11 @@ async def pdf_text(file: UploadFile = File(...), _: dict = Depends(require_teach
         raise HTTPException(status_code=400, detail="Ukuran PDF maksimal 10 MB")
     if not data.startswith(b"%PDF"):
         raise HTTPException(status_code=400, detail="Berkas harus berformat PDF")
-    try:
-        reader = PdfReader(io.BytesIO(data))
-        if reader.is_encrypted:
-            raise HTTPException(status_code=400, detail="PDF terkunci kata sandi. Buka kuncinya lalu unggah ulang.")
-        text = tidy_pdf_text("\n\n".join(page.extract_text() or "" for page in reader.pages))
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(status_code=400, detail="PDF tidak dapat dibaca. Coba simpan ulang PDF-nya lalu unggah lagi.")
+    text, pages = extract_pdf_text(data)
     if len(text) < 30:
         raise HTTPException(status_code=400, detail="Tidak ada teks yang bisa diambil. PDF ini kemungkinan hasil scan atau gambar.")
     title = re.sub(r"[_-]+", " ", (file.filename or "").rsplit(".", 1)[0]).strip()[:120]
-    return PdfTextResponse(title=title, content=text[:MAX_CONTENT_CHARS], pages=len(reader.pages), truncated=len(text) > MAX_CONTENT_CHARS)
+    return PdfTextResponse(title=title, content=text[:MAX_CONTENT_CHARS], pages=pages, truncated=len(text) > MAX_CONTENT_CHARS)
 
 
 DRAFT_SYSTEM = (
@@ -310,7 +333,8 @@ def draft_prompt(title: str) -> str:
         "pengertian dan tujuan; penjelasan konsep inti; minimal dua contoh nyata di lab/praktik TKJ (misalnya instalasi "
         "jaringan, troubleshooting koneksi, konfigurasi IP); langkah-langkah bernomor ('1. ', '2. ') bila relevan; "
         "kesalahan yang sering terjadi; rangkuman singkat; dan paragraf terakhir diawali 'Coba pikirkan:' berisi dua "
-        "pertanyaan refleksi. Jangan menulis judul ulang di awal."
+        "pertanyaan refleksi. Jangan menulis judul ulang di awal. Semua isi, contoh, dan istilah WAJIB diambil dari TEKS SUMBER Bab 1; "
+        "jika judul tidak tercakup Bab 1, tulis materi dari sub-bab Bab 1 yang paling dekat dan sebutkan sub-babnya."
     )
 
 
@@ -321,7 +345,7 @@ async def ai_draft(input: AiDraftInput, _: dict = Depends(require_teacher)):
 
     async def events():
         try:
-            chat = gemini_chat(f"kka-draft-{uuid.uuid4()}", DRAFT_SYSTEM)
+            chat = gemini_chat(f"kka-draft-{uuid.uuid4()}", DRAFT_SYSTEM + "\n" + GROUNDING_RULES)
             async for event in chat.stream_message(UserMessage(text=draft_prompt(input.title.strip()))):
                 if isinstance(event, TextDelta):
                     yield f"data: {json.dumps({'content': event.content}, ensure_ascii=False)}\n\n"

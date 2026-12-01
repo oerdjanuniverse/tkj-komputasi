@@ -3,57 +3,14 @@ from datetime import datetime, timezone
 import uuid
 
 from lib.auth import hash_password
-from lib.default_content import RICH_CONTENT
+import json
+from pathlib import Path
+
+BAB1_MATERIALS = json.loads((Path(__file__).parent / "lib" / "bab1_materials.json").read_text(encoding="utf-8"))
+LEGACY_IDS = ["konsep-bk", "dekomposisi", "pengenalan-pola", "abstraksi", "algoritma"]
 from lib.db import client, db, ensure_indexes
 
 
-MATERIALS = [
-    {
-        "id": "konsep-bk", "order": 1, "eyebrow": "BAGIAN 01", "title": "Konsep Berpikir Komputasional",
-        "summary": "Cara berpikir sistematis untuk menyelesaikan masalah kompleks.",
-        "content": "Berpikir komputasional adalah pendekatan pemecahan masalah yang sistematis. Dalam TKJ, kita mengurai masalah jaringan, mencari pola gejala, menyaring informasi penting, lalu menyusun langkah solusi yang dapat diulang.",
-        "quiz_questions": [
-            {"id": "q1", "prompt": "Tujuan utama berpikir komputasional adalah...", "options": ["Menghafal semua konfigurasi", "Menyelesaikan masalah secara sistematis", "Menghindari dokumentasi", "Mengganti perangkat setiap saat"], "correct_index": 1},
-            {"id": "q2", "prompt": "Langkah yang baik sebelum memperbaiki jaringan adalah...", "options": ["Menganalisis masalah", "Menghapus semua konfigurasi", "Menebak penyebab", "Mematikan semua komputer"], "correct_index": 0},
-        ],
-    },
-    {
-        "id": "dekomposisi", "order": 2, "eyebrow": "BAGIAN 02", "title": "Dekomposisi",
-        "summary": "Memecah masalah besar menjadi bagian kecil yang lebih mudah ditangani.",
-        "content": "Dekomposisi membantu teknisi TKJ membagi gangguan jaringan menjadi komponen: koneksi fisik, alamat IP, perangkat, dan layanan. Setiap bagian diperiksa dengan urutan yang jelas sehingga masalah lebih mudah dilokalisasi.",
-        "quiz_questions": [
-            {"id": "q1", "prompt": "Contoh dekomposisi troubleshooting jaringan adalah...", "options": ["Memeriksa kabel, IP, dan perangkat secara terpisah", "Mengganti semua perangkat", "Menunggu masalah hilang", "Mengabaikan gejala"], "correct_index": 0},
-            {"id": "q2", "prompt": "Dekomposisi membuat masalah menjadi...", "options": ["Lebih acak", "Lebih sulit diuji", "Bagian-bagian terkelola", "Tidak perlu dicatat"], "correct_index": 2},
-        ],
-    },
-    {
-        "id": "pengenalan-pola", "order": 3, "eyebrow": "BAGIAN 03", "title": "Pengenalan Pola",
-        "summary": "Menemukan kemiripan atau kejadian berulang untuk mempercepat diagnosis.",
-        "content": "Pola adalah kemiripan yang muncul berulang. Jika beberapa komputer gagal terhubung setelah switch tertentu mati, pola itu membantu kita memusatkan pemeriksaan. Pola harus diuji dengan data, bukan sekadar dugaan.",
-        "quiz_questions": [
-            {"id": "q1", "prompt": "Pengenalan pola berguna untuk...", "options": ["Mencari gejala berulang", "Menyembunyikan bukti", "Menghapus log", "Menghindari pengujian"], "correct_index": 0},
-            {"id": "q2", "prompt": "Pola yang baik perlu...", "options": ["Diuji dengan data", "Selalu dipercaya", "Tidak dicatat", "Dibuat sesuka hati"], "correct_index": 0},
-        ],
-    },
-    {
-        "id": "abstraksi", "order": 4, "eyebrow": "BAGIAN 04", "title": "Abstraksi dan Algoritma",
-        "summary": "Memilih informasi penting dan mengabaikan detail yang belum diperlukan.",
-        "content": "Abstraksi membuat model jaringan lebih mudah dipahami. Saat menjelaskan alur koneksi, kita fokus pada perangkat, jalur, dan alamat yang relevan tanpa memenuhi diagram dengan detail yang tidak berhubungan.",
-        "quiz_questions": [
-            {"id": "q1", "prompt": "Abstraksi berarti...", "options": ["Memilih detail yang relevan", "Menambah semua detail", "Menghapus tujuan", "Menghindari model"], "correct_index": 0},
-            {"id": "q2", "prompt": "Diagram jaringan yang abstrak sebaiknya...", "options": ["Menonjolkan komponen penting", "Memuat semua warna kabel", "Tidak punya hubungan", "Hanya berisi teks"], "correct_index": 0},
-        ],
-    },
-    {
-        "id": "algoritma", "order": 5, "eyebrow": "BAGIAN 05", "title": "Simulasi Problem Solving",
-        "summary": "Menyusun langkah terurut untuk memecahkan masalah jaringan secara konsisten.",
-        "content": "Algoritma adalah langkah-langkah terurut yang dapat diikuti. Contoh sederhana: cek daya perangkat, cek kabel, cek indikator link, uji alamat IP, lalu uji koneksi. Algoritma yang jelas dapat didokumentasikan dan dievaluasi.",
-        "quiz_questions": [
-            {"id": "q1", "prompt": "Ciri algoritma troubleshooting yang baik adalah...", "options": ["Langkahnya terurut dan dapat diulang", "Hanya berdasarkan tebakan", "Tidak memiliki tujuan", "Berubah tanpa alasan"], "correct_index": 0},
-            {"id": "q2", "prompt": "Setelah mengecek kabel, langkah logis berikutnya adalah...", "options": ["Mengecek indikator link atau konfigurasi", "Menghapus semua data", "Mengganti semua PC", "Berhenti tanpa catatan"], "correct_index": 0},
-        ],
-    },
-]
 
 
 async def seed_data() -> None:
@@ -71,12 +28,11 @@ async def seed_data() -> None:
             continue
         user = {**account, "id": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"kka-demo:{account['username']}")), "password_hash": hash_password("password123"), "active": True, "created_at": now}
         await db.users.update_one({"username": account["username"]}, {"$setOnInsert": user}, upsert=True)
-    for material in MATERIALS:
-        rich = RICH_CONTENT.get(material["id"])
-        doc = {**material, "content": rich or material["content"], "active": True}
-        await db.materials.update_one({"id": material["id"]}, {"$setOnInsert": doc}, upsert=True)
-        if rich:  # upgrade the old short default text only; a teacher's own edits never match it
-            await db.materials.update_one({"id": material["id"], "content": material["content"]}, {"$set": {"content": rich}})
+    # Materials = Bab 1 "Berpikir Komputasional" of the school's KKA Kelas X book (sub-bab A-D), see lib/bab1_materials.json.
+    for material in BAB1_MATERIALS:
+        await db.materials.update_one({"id": material["id"]}, {"$setOnInsert": {**material, "active": True, "created_at": now}}, upsert=True)
+    # Earlier generic sections are outside Bab 1: retire them (soft delete, recoverable).
+    await db.materials.update_many({"id": {"$in": LEGACY_IDS}, "active": {"$ne": False}}, {"$set": {"active": False, "deleted_at": now}})
     for name in ["X TKJ 1", "X TKJ 2"]:
         await db.classes.update_one(
             {"name": name},
@@ -88,7 +44,7 @@ async def seed_data() -> None:
 async def main() -> None:
     await seed_data()
     await ensure_indexes()
-    print("Seed selesai: akun demo dan 5 materi tersedia.")
+    print("Seed selesai: akun demo dan materi Bab 1 tersedia.")
     client.close()
 
 

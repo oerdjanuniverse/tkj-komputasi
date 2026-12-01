@@ -1,0 +1,55 @@
+{
+  "iteration": 2,
+  "passed": 6,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [
+    "Pre-existing test_tscheck_import_excel_validation.py::test_rules_xlsx_preview_statuses fails with FileNotFoundError for /tmp/rules.xlsx (a scratch fixture file created by a prior browser session, not persisted across resets). Not part of this iteration's acceptance_matrix; recommend the test create its own xlsx fixture instead of depending on a /tmp file from an earlier session.",
+    "Pre-existing test_tscheck_class_detail.py::test_class_detail_shape_and_status fails: GET /api/teacher/class?name=X%20TKJ%201 returns quiz_attempts=2 but average_score=null/best_score=null for students who have attempts. Not part of this iteration's acceptance_matrix (no 'class detail' criterion in current briefing); flagging for visibility only, not scored as a bug this iteration."
+  ],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Materi hanya Bab 1 (4 sub-bab sesuai buku)",
+      "name": "student-materials-bab1-only",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Logged in as eka_wulandari/password123; material-title-* list matched exactly the 4 expected Bab 1 titles in order; body text had no 'Konsep Berpikir Komputasional'/'Dekomposisi'/'Logika'; reader content was >200 words; 3 quiz-question rows; submit produced 'Nilai kamu: N · x/3 benar'."
+    },
+    {
+      "criterion": "Asisten AI grounded in Bab 1",
+      "name": "ai-assistant-grounded-bab1",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Real Gemini calls via student chat: 'kasus Dela' question answered mentioning Dela/analisis masalah; subnetting-algorithm question answered that it's not covered in Bab 1; 'Siapa presiden pertama Indonesia?' answer started with 'Maaf, saya hanya dapat membantu materi KKA Kelas 10 TKJ'."
+    },
+    {
+      "criterion": "Kelola Materi (Guru) after TeacherMaterials split",
+      "name": "kelola-materi-bab1-sections-and-editor",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "guru_kka1 Kelola Materi lists the same 4 Bab 1 sections; editor shows title/content/exactly 3 'Soal N · Pilihan ganda' rows; editing title then Batal reverted to original title; 'Tambah bagian' + Enter showed 'AI sedang menulis materi', Hentikan stopped it, Batal discarded (section count stayed 4); Unggah PDF button + hidden file input present."
+    },
+    {
+      "criterion": "Kelola Pengguna after AdminUsers split",
+      "name": "kelola-pengguna-crud-flow",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "admin_sekolah Kelola Pengguna shows Siswa/Guru tabs with counts and class filter pills; created tscheck_uji_refactor in X TKJ 1 -> toast 'Akun berhasil dibuat' + row appeared; Atur ulang password -> 'baru12345' -> toast 'Password berhasil diatur ulang'; Hapus (own fixture only) -> toast 'Akun dihapus' + row removed."
+    },
+    {
+      "criterion": "Backend refactors keep behavior (chat.message, build_recap, pdf/excel helpers)",
+      "name": "test_tscheck_refactor_behavior.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /api/teacher/recap?class_name=all -> 200, material ids == {bab1-a,bab1-b,bab1-c,bab1-d}, every attempt has non-empty id. POST /api/teacher/materials/pdf-text with a .txt file -> 400 'Berkas harus berformat PDF'. POST /api/admin/import/preview with a .txt file (role=student) -> 400 'Berkas bukan Excel .xlsx yang valid'. POST /api/chat/message as admin_sekolah (superadmin) -> 403."
+    },
+    {
+      "criterion": "Public ingress smoke check (required single pass through preview URL)",
+      "name": "public-url-student-login-dashboard",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran existing check against https://tkj-komputasi--5h91gy2i.preview.emergentagent.com: student login + dashboard rendered correctly through the public ingress."
+    }
+  ]
+}

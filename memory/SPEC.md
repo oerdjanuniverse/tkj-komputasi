@@ -33,6 +33,10 @@ Web pembelajaran Bahasa Indonesia untuk KKA Kelas 10 TKJ dengan materi Berpikir 
 - AI otomatis: pada bagian BARU dengan isi kosong, setelah judul diisi lalu Enter/blur, POST /api/teacher/materials/ai-draft (SSE, Gemini, 600-900 kata, dibatasi topik BK TKJ) menulis isi bertahap ke editor. Tombol "Tulis dengan AI" (minta konfirmasi bila menimpa) dan "Hentikan". Belum tersimpan sampai klik Simpan.
 - Ringkasan (summary) otomatis diambil dari kalimat pertama isi bila kosong.
 
+## Sumber materi = Buku KKA Kelas X, BAB 1 Berpikir Komputasional (permintaan user)
+- Materi aktif HANYA 4 sub-bab Bab 1 (id bab1-a..d): A. Penerapan BK dalam Penyelesaian Masalah Sehari-hari; B. Analisis Masalah; C. Simulasi Penyelesaian Masalah dengan BK; D. Integrasi Menggunakan Kecerdasan Artifisial dalam BK. Isi diambil dari PDF buku (lib/bab1_materials.json, 3 soal/sub-bab dibuat AI dari teks sub-bab). Materi lama (konsep-bk, dekomposisi, ...) dan "Logika" di-soft-delete.
+- `lib/bab1_source.txt` (±34 rb karakter, Bab 1 lengkap) disisipkan sebagai GROUNDING_RULES ke system prompt chat, ai-questions, dan ai-draft: AI hanya boleh memakai teks sumber; di luar Bab 1 → disebut "tidak dibahas di Bab 1".
+
 ## AI key
 Semua panggilan Gemini (chat + 'Buat dengan bantuan AI') memakai key milik sekolah `GEMINI_API_KEY` (backend/.env, diatur lewat kartu secrets) melalui `lib/llm.py` (model gemini-3-flash-preview). Tidak ada fallback ke EMERGENT_LLM_KEY. Error kuota/key tidak valid ditampilkan sebagai pesan ramah (friendly_llm_error).
 

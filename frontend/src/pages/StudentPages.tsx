@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MaterialText } from "@/components/MaterialText";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -90,7 +91,7 @@ function MaterialReader({ material, onClose }: { material: Material; onClose: ()
           <button data-testid="reader-close-button" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={19} /></button>
         </div>
         <div className="space-y-7 p-6 sm:p-8">
-          <div data-testid="reader-content" className="whitespace-pre-wrap rounded-2xl bg-slate-50 p-5 text-[15px] leading-7 text-slate-700">{material.content || "Isi materi belum ditulis guru."}</div>
+          <div data-testid="reader-content" className="rounded-2xl bg-slate-50 p-5 text-[15px] leading-7 text-slate-700">{material.content ? <MaterialText text={material.content} /> : "Isi materi belum ditulis guru."}</div>
           <div className="flex justify-end"><Button data-testid="reader-mark-complete-button" variant="outline" disabled={complete.isPending} onClick={() => complete.mutate()} className="rounded-xl">Tandai selesai dibaca</Button></div>
           {total > 0 && (
             <div data-testid="reader-quiz-section">

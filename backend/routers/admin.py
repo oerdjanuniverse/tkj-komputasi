@@ -117,6 +117,7 @@ async def reset_password(user_id: str, input: ResetPasswordInput, _: dict = Depe
     )
     if not result.matched_count:
         raise HTTPException(status_code=404, detail="Akun tidak ditemukan")
+    await db.sessions.delete_many({"user_id": user_id})  # old logins stop working after a reset
     return MessageResponse(message="Password akun berhasil diatur ulang")
 
 

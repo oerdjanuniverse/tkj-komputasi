@@ -14,6 +14,7 @@ from lib.llm import GROUNDING_RULES, friendly_llm_error, gemini_chat, gemini_key
 from lib.activity import aware
 from lib.auth import require_teacher
 from lib.db import db
+from lib.security import enforce_ai_quota, xlsx_safe
 from models.auth import MessageResponse
 from models.content import (
     AiDraftInput, PdfTextResponse,
@@ -161,14 +162,14 @@ async def recap_xlsx(class_name: str = "all", _: dict = Depends(require_teacher)
     wb = Workbook()
     best = wb.active
     best.title = "Nilai terbaik"
-    best.append(["Siswa", "Kelas", *[f"Bagian {m.order}" for m in data.materials], "Rata-rata", *([data.final.title] if data.final else [])])
+    best.append([xlsx_safe(v) for v in ["Siswa", "Kelas", *[f"Bagian {m.order}" for m in data.materials], "Rata-rata", *([data.final.title] if data.final else [])]])
     for r in data.rows:
         final_cell = [r.final_score if r.final_score is not None else "-"] if data.final else []
-        best.append([r.display_name, r.class_name or "", *[r.scores.get(m.id, "-") for m in data.materials], r.average if r.average is not None else "-", *final_cell])
+        best.append([xlsx_safe(r.display_name), xlsx_safe(r.class_name or ""), *[r.scores.get(m.id, "-") for m in data.materials], r.average if r.average is not None else "-", *final_cell])
     attempts = wb.create_sheet("Semua percobaan")
     attempts.append(["Waktu (UTC)", "Siswa", "Kelas", "Bagian", "Nilai"])
     for a in data.attempts:
-        attempts.append([a.created_at.strftime("%Y-%m-%d %H:%M"), a.display_name, a.class_name or "", a.material_title, a.score])
+        attempts.append([a.created_at.strftime("%Y-%m-%d %H:%M"), xlsx_safe(a.display_name), xlsx_safe(a.class_name or ""), xlsx_safe(a.material_title), a.score])
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -240,7 +241,8 @@ async def delete_material(material_id: str, _: dict = Depends(require_teacher)):
 
 
 @router.post("/materials/ai-questions", response_model=AiQuestionsResponse)
-async def ai_questions(input: MaterialSaveInput, _: dict = Depends(require_teacher)):
+async def ai_questions(input: MaterialSaveInput, user: dict = Depends(require_teacher)):
+    await enforce_ai_quota(user["id"], "teacher")
     system = (
         "Anda penyusun soal KKA untuk siswa Kelas 10 TKJ. Setiap soal, pilihan, dan kunci jawaban WAJIB diambil dari "
         "TEKS SUMBER BAB 1 Berpikir Komputasional di bawah (utamakan sub-bab yang paling sesuai dengan judul/isi bagian). "
@@ -349,9 +351,10 @@ def draft_prompt(title: str) -> str:
 
 
 @router.post("/materials/ai-draft")
-async def ai_draft(input: AiDraftInput, _: dict = Depends(require_teacher)):
+async def ai_draft(input: AiDraftInput, user: dict = Depends(require_teacher)):
     if not gemini_key():
         raise HTTPException(status_code=503, detail="API key Gemini belum diatur")
+    await enforce_ai_quota(user["id"], "teacher")
 
     async def events():
         try:

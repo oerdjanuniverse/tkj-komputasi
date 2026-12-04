@@ -35,6 +35,15 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("created_at", DESCENDING)], name="attempt_created"),
     ],
     "activities": [IndexModel([("created_at", DESCENDING)], name="activity_created")],
+    "login_failures": [
+        IndexModel([("username", ASCENDING), ("created_at", DESCENDING)], name="failure_user"),
+        IndexModel([("ip", ASCENDING), ("created_at", DESCENDING)], name="failure_ip"),
+        IndexModel([("created_at", ASCENDING)], name="failure_ttl", expireAfterSeconds=60 * 60),
+    ],
+    "ai_usage": [
+        IndexModel([("user_id", ASCENDING), ("kind", ASCENDING), ("created_at", DESCENDING)], name="ai_usage_user"),
+        IndexModel([("created_at", ASCENDING)], name="ai_usage_ttl", expireAfterSeconds=2 * 60 * 60),
+    ],
     "chat_messages": [IndexModel([("user_id", ASCENDING), ("created_at", ASCENDING)], name="chat_user_created")],
 }
 

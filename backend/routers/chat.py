@@ -12,6 +12,7 @@ from lib.activity import log_activity
 from lib.llm import GROUNDING_RULES, friendly_llm_error, gemini_chat, gemini_key
 from lib.auth import require_user
 from lib.db import db
+from lib.security import enforce_ai_quota
 from models.chat import ChatMessageResponse, ChatRequest
 
 
@@ -96,6 +97,7 @@ async def gemini_reply(user: dict, question: str, context: str, assistant_id: st
 async def message(input: ChatRequest, user: dict = Depends(require_user)):
     if user.get("role") not in {"student", "teacher"}:
         raise HTTPException(status_code=403, detail="Asisten AI tersedia untuk Siswa dan Guru")
+    await enforce_ai_quota(user["id"], "chat")
     await save_message(user["id"], "user", input.message)
     previous = await db.chat_messages.find({"user_id": user["id"]}).sort("created_at", -1).to_list(8)
     allowed = in_scope(input.message, follows_on_topic_answer(previous))

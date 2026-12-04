@@ -54,3 +54,10 @@ Font Inter; palet blue/slate dikunci ke hex desain (#2563eb, #0f172a, dst.) di i
 ## Scope rule (user directive)
 Ikuti desain yang diunggah saja; JANGAN menambah fitur di luar desain. Fitur yang pernah dibuat lalu dihapus atas permintaan user: cetak kartu akun, ulasan jawaban + penjelasan, draf materi AI + status draf/terbit, gambar di materi, soal tersulit, urutkan bagian.
 Pengecualian yang diminta user: ganti password (semua peran), info akun demo di tab Super Admin pada halaman login.
+
+## Keamanan (audit Des 2026)
+- Login hanya username + password + pilihan peran; tidak ada email, tidak ada pendaftaran mandiri (akun dibuat Super Admin). Halaman login TIDAK menampilkan akun demo lagi.
+- Super Admin dibuat dari backend/.env `SUPERADMIN_USERNAME`/`SUPERADMIN_PASSWORD` (superman) hanya jika belum ada; `admin_sekolah` lama di-rename sekali. Akun demo lama yang masih ber-password bawaan `password123` diberi password acak saat startup (Super Admin dapat atur ulang). Akun demo guru/siswa tidak lagi di-seed.
+- lib/security.py: batas login gagal 5/username & 20/IP per 15 menit (koleksi login_failures, TTL) → 429; kuota AI per user per jam (chat 30, guru 20; koleksi ai_usage, TTL) → 429; cookie `Secure` otomatis saat HTTPS; `xlsx_safe` mencegah formula injection di ekspor rekap.
+- Ganti password = sesi di perangkat lain dicabut; reset oleh Super Admin = semua sesi akun dicabut.
+- CORS: hanya origin di CORS_ORIGINS (bukan `*`); app sendiri same-origin lewat proxy /api.

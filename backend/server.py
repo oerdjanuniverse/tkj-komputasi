@@ -55,10 +55,12 @@ api_router.include_router(teacher.router)
 api_router.include_router(admin.router)
 api_router.include_router(chat.router)
 
+cors_origins = [o.strip() for o in os.environ.get('CORS_ORIGINS', '').split(',') if o.strip() and o.strip() != '*']
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    # Explicit allowlist only; the app itself is same-origin through the /api proxy.
+    allow_credentials=bool(cors_origins),
+    allow_origins=cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )

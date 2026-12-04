@@ -2,7 +2,11 @@ import asyncio
 from datetime import datetime, timezone
 import uuid
 
-from lib.auth import hash_password
+import logging
+import os
+import secrets
+
+from lib.auth import hash_password, verify_password_async
 import json
 from pathlib import Path
 
@@ -13,21 +17,44 @@ from lib.db import client, db, ensure_indexes
 
 
 
+logger = logging.getLogger(__name__)
+LEGACY_ADMIN = "admin_sekolah"
+# Accounts the first version seeded with one shared default password; it is retired on startup.
+LEGACY_DEMO_USERNAMES = [LEGACY_ADMIN, "guru_kka1", "aisyah_putri", "bima_pratama", "eka_wulandari"]
+LEGACY_DEFAULT_PASSWORD = "password123"  # only used to detect and retire the old shared password
+
+
+async def seed_superadmin(now: datetime) -> None:
+    """Create the Super Admin from SUPERADMIN_USERNAME/SUPERADMIN_PASSWORD only if missing; never overwrite a changed password."""
+    username = os.environ.get("SUPERADMIN_USERNAME", "").strip().lower()
+    password = os.environ.get("SUPERADMIN_PASSWORD", "")
+    if not username or not password:
+        logger.warning("SUPERADMIN_USERNAME/SUPERADMIN_PASSWORD not set; Super Admin not seeded")
+        return
+    if await db.users.find_one({"username": username}, {"_id": 1}):
+        return
+    fields = {"username": username, "display_name": "Super Admin", "password_hash": hash_password(password), "updated_at": now}
+    legacy = await db.users.find_one({"username": LEGACY_ADMIN, "role": "superadmin"})
+    if legacy:  # one-time rename of the old demo admin, keeping its id
+        await db.users.update_one({"id": legacy["id"]}, {"$set": fields})
+        await db.sessions.delete_many({"user_id": legacy["id"]})
+        return
+    await db.users.insert_one({**fields, "id": str(uuid.uuid4()), "role": "superadmin", "class_name": None, "active": True, "created_at": now})
+
+
+async def retire_default_passwords() -> None:
+    """Old demo accounts still on the shared default password get a random one; Super Admin can reset them."""
+    async for user in db.users.find({"username": {"$in": LEGACY_DEMO_USERNAMES}}):
+        if await verify_password_async(LEGACY_DEFAULT_PASSWORD, user["password_hash"]):
+            await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(secrets.token_urlsafe(18))}})
+            await db.sessions.delete_many({"user_id": user["id"]})
+
+
 async def seed_data() -> None:
     """Idempotent, insert-only seed. Safe to run on every startup: never overwrites edits or revives soft-deleted rows."""
     now = datetime.now(timezone.utc)
-    accounts = [
-        {"username": "admin_sekolah", "display_name": "Admin Sekolah", "role": "superadmin", "class_name": None},
-        {"username": "guru_kka1", "display_name": "Bu Rani · Guru KKA", "role": "teacher", "class_name": None},
-        {"username": "aisyah_putri", "display_name": "Aisyah Putri", "role": "student", "class_name": "X TKJ 1"},
-        {"username": "bima_pratama", "display_name": "Bima Pratama", "role": "student", "class_name": "X TKJ 1"},
-        {"username": "eka_wulandari", "display_name": "Eka Wulandari", "role": "student", "class_name": "X TKJ 2"},
-    ]
-    for account in accounts:
-        if await db.users.find_one({"username": account["username"]}, {"_id": 1}):
-            continue
-        user = {**account, "id": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"kka-demo:{account['username']}")), "password_hash": hash_password("password123"), "active": True, "created_at": now}
-        await db.users.update_one({"username": account["username"]}, {"$setOnInsert": user}, upsert=True)
+    await seed_superadmin(now)
+    await retire_default_passwords()
     # Materials = Bab 1 "Berpikir Komputasional" of the school's KKA Kelas X book (sub-bab A-D), see lib/bab1_materials.json.
     for material in BAB1_MATERIALS:
         ids = [q["id"] for q in material["quiz_questions"]]
@@ -49,7 +76,7 @@ async def seed_data() -> None:
 async def main() -> None:
     await seed_data()
     await ensure_indexes()
-    print("Seed selesai: akun demo dan materi Bab 1 tersedia.")
+    print("Seed selesai: Super Admin dan materi Bab 1 tersedia.")
     client.close()
 
 

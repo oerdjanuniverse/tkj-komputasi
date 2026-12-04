@@ -18,7 +18,7 @@ from lib.db import client, db, ensure_indexes
 
 
 logger = logging.getLogger(__name__)
-CONTENT_FORMAT = "tidy-v1"
+CONTENT_FORMAT = "tidy-v2"
 LEGACY_ADMIN = "admin_sekolah"
 # Accounts the first version seeded with one shared default password; it is retired on startup.
 LEGACY_DEMO_USERNAMES = [LEGACY_ADMIN, "guru_kka1", "aisyah_putri", "bima_pratama", "eka_wulandari"]
@@ -62,7 +62,7 @@ async def seed_data() -> None:
         await db.materials.update_one({"id": material["id"]}, {"$setOnInsert": {**material, "seeded_question_ids": ids, "content_format": CONTENT_FORMAT, "active": True, "created_at": now}}, upsert=True)
         # Tidied (formatted) book text replaces the old raw extraction once, unless a teacher has edited the section.
         await db.materials.update_one({"id": material["id"], "content_format": {"$ne": CONTENT_FORMAT}, "updated_at": {"$exists": False}},
-                                      {"$set": {"content": material["content"], "content_format": CONTENT_FORMAT}})
+                                      {"$set": {"content": material["content"], "summary": material["summary"], "content_format": CONTENT_FORMAT}})
         # Questions added to the book set later are pushed once to existing rows; teacher deletions are not undone.
         for q in material["quiz_questions"]:
             await db.materials.update_one({"id": material["id"], "seeded_question_ids": {"$ne": q["id"]}},
